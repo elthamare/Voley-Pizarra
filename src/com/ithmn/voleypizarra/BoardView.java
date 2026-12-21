@@ -10,9 +10,12 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.Toast;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.List;
 
 /** Campo de voley interactivo: jugadores, balón, flechas e iconos. */
 public class BoardView extends View {
@@ -47,6 +50,7 @@ public class BoardView extends View {
     private int dragKind = -1; // 0 jugador, 1 balón, 2 icono
     private int dragIndex = -1;
     private float dragOffX, dragOffY;
+    private float dragStartX, dragStartY;
     private boolean dragMoved;
     private BoardState.Drawing tempDrawing;
     private boolean snapshotPending;
@@ -68,8 +72,91 @@ public class BoardView extends View {
     public void loadState(BoardState s, boolean undoable) {
         if (undoable) pushUndo();
         state = s;
+        // Jugadas guardadas con versiones anteriores pueden traer iconos
+        // superpuestos: se recolocan junto a quien los tapa o se eliminan
+        // si no hay hueco, con la misma regla que al colocarlos.
+        sanitizeIcons();
         invalidate();
         notifyChanged();
+    }
+
+    // ---------- Iconos sin superposiciones (1.1) ----------
+
+    /** Jugadores y balón como obstáculos {x, y, radio}. */
+    private List<float[]> fixedObstacles() {
+        List<float[]> obstacles = new ArrayList<>();
+        for (float[] p : state.players) {
+            obstacles.add(new float[]{p[0], p[1], IconPlacement.PLAYER_R});
+        }
+        obstacles.add(new float[]{state.ball[0], state.ball[1], IconPlacement.BALL_R});
+        return obstacles;
+    }
+
+    private List<float[]> iconPositions() {
+        List<float[]> positions = new ArrayList<>();
+        for (BoardState.Icon ic : state.icons) positions.add(new float[]{ic.x, ic.y});
+        return positions;
+    }
+
+    /** Aplica posiciones recolocadas y descarta los iconos eliminados. */
+    private void applyIconPositions(List<float[]> positions, List<Integer> kept) {
+        List<BoardState.Icon> result = new ArrayList<>();
+        for (int i : kept) {
+            BoardState.Icon ic = state.icons.get(i);
+            ic.x = positions.get(i)[0];
+            ic.y = positions.get(i)[1];
+            result.add(ic);
+        }
+        state.icons.clear();
+        state.icons.addAll(result);
+    }
+
+    private void sanitizeIcons() {
+        if (state.icons.isEmpty()) return;
+        List<float[]> positions = iconPositions();
+        List<Integer> kept = IconPlacement.sanitize(positions, fixedObstacles());
+        applyIconPositions(positions, kept);
+    }
+
+    /**
+     * Dónde va un icono soltado/tocado en (x,y): pegado al jugador más
+     * cercano si el toque cae cerca de él, o en el hueco libre más
+     * cercano en caso contrario. Null si no hay hueco razonable.
+     */
+    private float[] placementFor(float x, float y, int excludeIcon) {
+        List<float[]> obstacles = fixedObstacles();
+        for (int i = 0; i < state.icons.size(); i++) {
+            if (i == excludeIcon) continue;
+            BoardState.Icon ic = state.icons.get(i);
+            obstacles.add(new float[]{ic.x, ic.y, IconPlacement.ICON_R});
+        }
+        int nearest = -1;
+        float best = 1.45f; // cerca de un jugador: se pega a él
+        for (int i = 0; i < 12; i++) {
+            float d = dist(x, y, state.players[i][0], state.players[i][1]);
+            if (d < best) { best = d; nearest = i; }
+        }
+        if (nearest >= 0) {
+            return IconPlacement.findSpotBeside(
+                    state.players[nearest][0], state.players[nearest][1],
+                    IconPlacement.PLAYER_R, x, y, obstacles);
+        }
+        return IconPlacement.findSpot(x, y, obstacles);
+    }
+
+    /**
+     * Tras soltar un jugador o el balón: los iconos que queden debajo
+     * se mueven a un hueco libre al lado; si no hay hueco, se eliminan.
+     * Devuelve cuántos se han eliminado.
+     */
+    private int resolveIconsUnder(float anchorX, float anchorY, float anchorR) {
+        if (state.icons.isEmpty()) return 0;
+        List<float[]> positions = iconPositions();
+        List<Integer> kept = IconPlacement.resolveOverlapping(
+                anchorX, anchorY, anchorR, positions, fixedObstacles());
+        int removed = state.icons.size() - kept.size();
+        applyIconPositions(positions, kept);
+        return removed;
     }
 
     private void notifyChanged() {
@@ -113,6 +200,7 @@ public class BoardView extends View {
     public void resetPositions() {
         pushUndo();
         state.resetPositions();
+        sanitizeIcons(); // que ningún icono quede bajo un jugador o el balón
         invalidate();
         notifyChanged();
     }
@@ -432,6 +520,8 @@ public class BoardView extends View {
                 float[] pos = dragPos();
                 dragOffX = pos[0] - x;
                 dragOffY = pos[1] - y;
+                dragStartX = pos[0];
+                dragStartY = pos[1];
                 pushUndo();
                 snapshotPending = true;
             }
@@ -445,9 +535,14 @@ public class BoardView extends View {
             if (mode == MODE_ARROW) tempDrawing.pts.add(new float[]{x, y});
             return true;
         } else if (mode == MODE_ICON) {
+            float[] spot = placementFor(x, y, -1);
+            if (spot == null) {
+                Toast.makeText(getContext(), "No hay hueco libre para el icono",
+                        Toast.LENGTH_SHORT).show();
+                return true;
+            }
             pushUndo();
-            state.icons.add(new BoardState.Icon(iconType,
-                    clamp(x, -0.3f, 21.4f), clamp(y, -0.5f, 9.5f)));
+            state.icons.add(new BoardState.Icon(iconType, spot[0], spot[1]));
             invalidate();
             notifyChanged();
             return true;
@@ -463,6 +558,19 @@ public class BoardView extends View {
         if (dragKind == 1) return state.ball;
         BoardState.Icon ic = state.icons.get(dragIndex);
         return new float[]{ic.x, ic.y};
+    }
+
+    private void setDragPos(float x, float y) {
+        if (dragKind == 0) {
+            state.players[dragIndex][0] = x;
+            state.players[dragIndex][1] = y;
+        } else if (dragKind == 1) {
+            state.ball[0] = x;
+            state.ball[1] = y;
+        } else if (dragKind == 2) {
+            state.icons.get(dragIndex).x = x;
+            state.icons.get(dragIndex).y = y;
+        }
     }
 
     private boolean onMove(float x, float y) {
@@ -500,9 +608,45 @@ public class BoardView extends View {
 
     private boolean onUp(float x, float y, boolean cancelled) {
         if (mode == MODE_MOVE && dragKind >= 0) {
-            if (!dragMoved && snapshotPending && !undoStack.isEmpty()) {
+            if (cancelled) {
+                // Arrastre cancelado: vuelve a su sitio y no cuenta como acción.
+                setDragPos(dragStartX, dragStartY);
+                if (snapshotPending && !undoStack.isEmpty()) undoStack.pop();
+                invalidate();
+            } else if (!dragMoved && snapshotPending && !undoStack.isEmpty()) {
                 undoStack.pop(); // toque sin arrastre: no ensuciar el deshacer
             } else if (dragMoved) {
+                if (dragKind == 2) {
+                    // Icono soltado: se recoloca en un hueco libre (pegado
+                    // al jugador cercano si lo hay); sin hueco, vuelve a
+                    // donde estaba en vez de quedarse superpuesto.
+                    BoardState.Icon ic = state.icons.get(dragIndex);
+                    float[] spot = placementFor(ic.x, ic.y, dragIndex);
+                    if (spot != null) {
+                        ic.x = spot[0];
+                        ic.y = spot[1];
+                    } else {
+                        ic.x = dragStartX;
+                        ic.y = dragStartY;
+                        Toast.makeText(getContext(),
+                                "No hay hueco libre: el icono vuelve a su sitio",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                } else {
+                    // Jugador o balón soltado encima de iconos: se mueven
+                    // al lado o se eliminan si no hay hueco. Todo dentro
+                    // del mismo paso de deshacer que el arrastre.
+                    float[] pos = dragPos();
+                    int removed = resolveIconsUnder(pos[0], pos[1],
+                            dragKind == 0 ? IconPlacement.PLAYER_R : IconPlacement.BALL_R);
+                    if (removed > 0) {
+                        Toast.makeText(getContext(), removed == 1
+                                        ? "Icono eliminado: no había hueco libre"
+                                        : removed + " iconos eliminados: no había hueco libre",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                }
+                invalidate();
                 notifyChanged();
             }
             dragKind = -1;

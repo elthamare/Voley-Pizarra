@@ -11,6 +11,19 @@ App Android sencilla (Java puro, sin dependencias) con dos herramientas:
   recepción, colocación, golpeo y bloqueo, deshacer/rehacer, jugadas
   guardadas con nombre y exportación a PNG (galería o compartir).
 
+## Novedades de la 1.1
+
+Los iconos de acción ya no pueden superponerse con jugadores, el balón
+ni entre ellos. Al tocar cerca de un jugador, el icono se coloca
+automáticamente en un hueco libre pegado a él (hacia el lado tocado);
+lejos de jugadores se coloca donde se toca, desplazándose al hueco
+libre más cercano si caería encima de algo. Lo mismo al arrastrar un
+icono. Si se suelta un jugador (también en el banquillo) o el balón
+encima de un icono, el icono se mueve a un hueco libre al lado y, si
+no hay hueco, se elimina. Cada acción sigue siendo un solo paso de
+deshacer/rehacer, y las jugadas guardadas con la 1.0 se recolocan con
+la misma regla al cargarlas.
+
 Paquete `com.ithmn.voleypizarra`, minSdk 26, targetSdk 34.
 Único permiso: `VIBRATE`.
 
@@ -30,11 +43,13 @@ proyecto) la primera vez y se reutiliza en cada compilación; si se
 borra, se crea otra y Android pedirá desinstalar la versión anterior
 antes de instalar la nueva.
 
-## Tests de la lógica de puntuación
+## Tests (JVM, sin Android)
 
 ```bash
 javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/Match.java test/MatchTest.java
 java -cp /tmp/vp-test MatchTest
+javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconPlacement.java test/IconPlacementTest.java
+java -cp /tmp/vp-test IconPlacementTest
 ```
 
 ## Instalar en el móvil

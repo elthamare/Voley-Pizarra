@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.ithmn.voleypizarra"
-    android:versionCode="2"
-    android:versionName="1.1">
+    android:versionCode="3"
+    android:versionName="1.2">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -36,6 +36,18 @@
             android:label="Pizarra de jugadas"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <activity
+            android:name=".TechniqueActivity"
+            android:exported="false"
+            android:label="Técnica"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".TechniqueDetailActivity"
+            android:exported="false"
+            android:label="Técnica"
+            android:screenOrientation="portrait" />
 
         <provider
             android:name=".ShareProvider"

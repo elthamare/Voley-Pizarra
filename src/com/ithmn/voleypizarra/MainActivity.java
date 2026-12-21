@@ -28,7 +28,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("Marcador de partido y pizarra de jugadas");
+        sub.setText("Marcador, pizarra de jugadas y técnica");
         sub.setTextSize(16);
         sub.setTextColor(Ui.muted(this));
         sub.setGravity(Gravity.CENTER);
@@ -44,6 +44,11 @@ public class MainActivity extends Activity {
         board.setTextSize(24);
         board.setOnClickListener(v -> startActivity(new Intent(this, BoardActivity.class)));
         root.addView(board, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 96), 0, 8, this));
+
+        Button technique = Ui.button(this, "🏐  Técnica", Color.parseColor("#6A1B9A"));
+        technique.setTextSize(24);
+        technique.setOnClickListener(v -> startActivity(new Intent(this, TechniqueActivity.class)));
+        root.addView(technique, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 96), 0, 8, this));
 
         setContentView(root);
     }

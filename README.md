@@ -1,6 +1,6 @@
 # Voley Pizarra
 
-App Android sencilla (Java puro, sin dependencias) con dos herramientas:
+App Android sencilla (Java puro, sin dependencias) con tres herramientas:
 
 - **Marcador**: partido al mejor de 3 o 5 sets, sets a 25 (decisivo a 15)
   con diferencia de 2, nombres y colores de equipo editables, deshacer,
@@ -10,6 +10,19 @@ App Android sencilla (Java puro, sin dependencias) con dos herramientas:
   balón, flechas rectas y trazo libre (color y grosor), iconos de saque,
   recepción, colocación, golpeo y bloqueo, deshacer/rehacer, jugadas
   guardadas con nombre y exportación a PNG (galería o compartir).
+- **Técnica**: fichas de las acciones del voley paso a paso, cada paso con
+  su ilustración (figuras dibujadas por código, sin imágenes externas).
+
+## Novedades de la 1.2
+
+Nuevo apartado **Técnica**, al mismo nivel que Marcador y Pizarra, con
+6 fichas: saque, saque en salto, recepción, colocación, remate y bloqueo.
+Cada ficha lleva cabecera ilustrada, 6 pasos numerados (ilustración +
+título + explicación breve) y una clave o error típico al final. Las
+ilustraciones son figuras de palitos vectoriales dibujadas con Canvas a
+partir de poses definidas por articulaciones (`TechniqueArt`), con balón,
+red o línea cuando aplica y flechas de movimiento/trayectoria; respetan
+el tema claro/oscuro.
 
 ## Novedades de la 1.1
 
@@ -50,6 +63,8 @@ javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/Match.java test
 java -cp /tmp/vp-test MatchTest
 javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconPlacement.java test/IconPlacementTest.java
 java -cp /tmp/vp-test IconPlacementTest
+javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/TechniqueArt.java src/com/ithmn/voleypizarra/TechniqueData.java test/TechniqueDataTest.java
+java -cp /tmp/vp-test TechniqueDataTest
 ```
 
 ## Instalar en el móvil

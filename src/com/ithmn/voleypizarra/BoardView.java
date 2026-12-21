@@ -7,7 +7,10 @@ import android.graphics.Color;
 import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Toast;
@@ -72,6 +75,10 @@ public class BoardView extends View {
     public void loadState(BoardState s, boolean undoable) {
         if (undoable) pushUndo();
         state = s;
+        // Jugadas de versiones anteriores pueden traer jugadores en la
+        // mitad contraria: vuelven al borde de su mitad (el banquillo
+        // se respeta), antes de recolocar iconos sobre ellos.
+        PlayerBounds.sanitize(state.players);
         // Jugadas guardadas con versiones anteriores pueden traer iconos
         // superpuestos: se recolocan junto a quien los tapa o se eliminan
         // si no hay hueco, con la misma regla que al colocarlos.
@@ -310,10 +317,6 @@ public class BoardView extends View {
         canvas.drawCircle(sx(9, w, h), sy(-0.45f, w, h), s * 0.14f, paint);
         canvas.drawCircle(sx(9, w, h), sy(9.45f, w, h), s * 0.14f, paint);
 
-        // Dibujos (flechas y trazos)
-        for (BoardState.Drawing d : state.drawings) drawDrawing(canvas, d, w, h, s);
-        if (tempDrawing != null) drawDrawing(canvas, tempDrawing, w, h, s);
-
         // Iconos
         for (BoardState.Icon ic : state.icons) drawIcon(canvas, ic, w, h, s);
 
@@ -321,7 +324,7 @@ public class BoardView extends View {
         for (int i = 0; i < 12; i++) {
             float cx = sx(state.players[i][0], w, h);
             float cy = sy(state.players[i][1], w, h);
-            float r = s * 0.42f;
+            float r = s * IconPlacement.PLAYER_R;
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Color.argb(70, 0, 0, 0));
             canvas.drawCircle(cx + s * 0.05f, cy + s * 0.07f, r, paint);
@@ -330,20 +333,22 @@ public class BoardView extends View {
             paint.setStyle(Paint.Style.STROKE);
             paint.setColor(Color.WHITE);
             paint.setStrokeWidth(s * 0.06f);
-            canvas.drawCircle(cx, cy, r, paint);
+            // Borde por dentro: el radio total es PLAYER_R exacto, así
+            // la ficha completa no cruza la red al pegarse a ella.
+            canvas.drawCircle(cx, cy, r - s * 0.03f, paint);
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Ui.onColor(teamColors[i / 6]));
             paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(s * 0.5f);
+            paint.setTextSize(s * 0.58f);
             paint.setFakeBoldText(true);
-            canvas.drawText(String.valueOf(i % 6 + 1), cx, cy + s * 0.18f, paint);
+            canvas.drawText(String.valueOf(i % 6 + 1), cx, cy + s * 0.21f, paint);
             paint.setFakeBoldText(false);
         }
 
         // Balón
         float bx = sx(state.ball[0], w, h);
         float by = sy(state.ball[1], w, h);
-        float br = s * 0.34f;
+        float br = s * IconPlacement.BALL_R;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.argb(70, 0, 0, 0));
         canvas.drawCircle(bx + s * 0.04f, by + s * 0.06f, br, paint);
@@ -363,6 +368,13 @@ public class BoardView extends View {
         seam2.moveTo(bx - br * 0.3f, by - br);
         seam2.quadTo(bx + br * 0.5f, by, bx - br * 0.3f, by + br);
         canvas.drawPath(seam2, paint);
+
+        // Dibujos (flechas y trazos) siempre encima de todo lo demás,
+        // también el que se está dibujando. drawScene sirve igual para
+        // pantalla y para la exportación PNG, así que el orden vale
+        // para ambas.
+        for (BoardState.Drawing d : state.drawings) drawDrawing(canvas, d, w, h, s);
+        if (tempDrawing != null) drawDrawing(canvas, tempDrawing, w, h, s);
     }
 
     private void drawDrawing(Canvas canvas, BoardState.Drawing d, int w, int h, float s) {
@@ -399,84 +411,143 @@ public class BoardView extends View {
         paint.setStrokeCap(Paint.Cap.BUTT);
     }
 
-    static final int[] ICON_COLORS = {
-            Color.parseColor("#F9A825"), Color.parseColor("#00838F"),
-            Color.parseColor("#6A1B9A"), Color.parseColor("#C62828"),
-            Color.parseColor("#37474F")};
-    static final String[] ICON_LETTERS = {"S", "R", "C", "G", "B"};
+    static final int[] ICON_COLORS = IconArt.COLORS;
+    static final String[] ICON_LETTERS = IconArt.LETTERS;
 
     private void drawIcon(Canvas canvas, BoardState.Icon ic, int w, int h, float s) {
         float cx = sx(ic.x, w, h);
         float cy = sy(ic.y, w, h);
-        float r = s * 0.46f;
+        float r = s * IconPlacement.ICON_R;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.argb(70, 0, 0, 0));
         canvas.drawCircle(cx + s * 0.04f, cy + s * 0.06f, r, paint);
-        paint.setColor(Color.WHITE);
-        canvas.drawCircle(cx, cy, r, paint);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setColor(ICON_COLORS[ic.type]);
-        paint.setStrokeWidth(s * 0.09f);
-        canvas.drawCircle(cx, cy, r, paint);
-
-        // Símbolo sencillo por acción
-        paint.setStrokeWidth(s * 0.07f);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        float u = r * 0.55f;
-        switch (ic.type) {
-            case 0: // Saque: balón con flecha ascendente
-                paint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(cx - u * 0.4f, cy + u * 0.5f, u * 0.42f, paint);
-                paint.setStyle(Paint.Style.STROKE);
-                canvas.drawLine(cx - u * 0.1f, cy + u * 0.1f, cx + u * 0.8f, cy - u * 0.8f, paint);
-                canvas.drawLine(cx + u * 0.8f, cy - u * 0.8f, cx + u * 0.25f, cy - u * 0.75f, paint);
-                canvas.drawLine(cx + u * 0.8f, cy - u * 0.8f, cx + u * 0.75f, cy - u * 0.25f, paint);
-                break;
-            case 1: // Recepción: antebrazos en V y balón encima
-                paint.setStyle(Paint.Style.STROKE);
-                canvas.drawLine(cx - u, cy + u * 0.2f, cx, cy + u * 0.85f, paint);
-                canvas.drawLine(cx + u, cy + u * 0.2f, cx, cy + u * 0.85f, paint);
-                paint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(cx, cy - u * 0.45f, u * 0.42f, paint);
-                break;
-            case 2: // Colocación: dos manos bajo el balón
-                paint.setStyle(Paint.Style.STROKE);
-                canvas.drawArc(new RectF(cx - u, cy - u * 0.1f, cx - u * 0.05f, cy + u * 0.85f),
-                        20, 140, false, paint);
-                canvas.drawArc(new RectF(cx + u * 0.05f, cy - u * 0.1f, cx + u, cy + u * 0.85f),
-                        20, 140, false, paint);
-                paint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(cx, cy - u * 0.5f, u * 0.42f, paint);
-                break;
-            case 3: // Golpeo: estallido
-                paint.setStyle(Paint.Style.STROKE);
-                for (int i = 0; i < 8; i++) {
-                    double ang = i * Math.PI / 4;
-                    canvas.drawLine(cx + (float) Math.cos(ang) * u * 0.45f,
-                            cy + (float) Math.sin(ang) * u * 0.45f,
-                            cx + (float) Math.cos(ang) * u,
-                            cy + (float) Math.sin(ang) * u, paint);
-                }
-                paint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(cx, cy, u * 0.34f, paint);
-                break;
-            default: // Bloqueo: muro de manos
-                paint.setStyle(Paint.Style.STROKE);
-                canvas.drawRect(cx - u * 0.85f, cy - u * 0.85f, cx - u * 0.08f, cy + u * 0.85f, paint);
-                canvas.drawRect(cx + u * 0.08f, cy - u * 0.85f, cx + u * 0.85f, cy + u * 0.85f, paint);
-                canvas.drawLine(cx - u * 0.85f, cy, cx - u * 0.08f, cy, paint);
-                canvas.drawLine(cx + u * 0.08f, cy, cx + u * 0.85f, cy, paint);
-                break;
-        }
+        IconArt.draw(new CanvasSink(canvas, paint, cx, cy, r), ic.type);
+        paint.setPathEffect(null);
         paint.setStrokeCap(Paint.Cap.BUTT);
-        // Letra identificativa pequeña
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(ICON_COLORS[ic.type]);
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTextSize(s * 0.3f);
-        paint.setFakeBoldText(true);
-        canvas.drawText(ICON_LETTERS[ic.type], cx + r * 0.72f, cy + r * 0.95f, paint);
         paint.setFakeBoldText(false);
+    }
+
+    /** Pictograma como drawable, para los botones de la barra. */
+    public static Drawable iconDrawable(final int type, final int sizePx) {
+        return new Drawable() {
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            public void draw(Canvas canvas) {
+                Rect b = getBounds();
+                float r = Math.min(b.width(), b.height()) / 2f;
+                IconArt.draw(new CanvasSink(canvas, p, b.centerX(), b.centerY(), r), type);
+            }
+
+            @Override public void setAlpha(int alpha) { p.setAlpha(alpha); }
+            @Override public void setColorFilter(android.graphics.ColorFilter cf) {
+                p.setColorFilter(cf);
+            }
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+            @Override public int getIntrinsicWidth() { return sizePx; }
+            @Override public int getIntrinsicHeight() { return sizePx; }
+        };
+    }
+
+    /** Vuelca la geometría pura de IconArt sobre un Canvas. */
+    private static class CanvasSink implements IconArt.Sink {
+        private final Canvas canvas;
+        private final Paint paint;
+        private final float cx, cy, r;
+
+        CanvasSink(Canvas canvas, Paint paint, float cx, float cy, float r) {
+            this.canvas = canvas;
+            this.paint = paint;
+            this.cx = cx;
+            this.cy = cy;
+            this.r = r;
+        }
+
+        private float x(float v) { return cx + v * r; }
+        private float y(float v) { return cy + v * r; }
+
+        private void strokeSetup(int color, float w, boolean dashed) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(color);
+            paint.setStrokeWidth(Math.max(1f, w * r));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setPathEffect(dashed
+                    ? new DashPathEffect(new float[]{r * 0.16f, r * 0.13f}, 0)
+                    : null);
+        }
+
+        @Override
+        public void circle(float x, float y, float rad, int fill, int stroke, float strokeW) {
+            if (fill != 0) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(fill);
+                paint.setPathEffect(null);
+                canvas.drawCircle(x(x), y(y), rad * r, paint);
+            }
+            if (stroke != 0) {
+                strokeSetup(stroke, strokeW, false);
+                canvas.drawCircle(x(x), y(y), rad * r, paint);
+            }
+        }
+
+        @Override
+        public void line(float x1, float y1, float x2, float y2, int color, float w) {
+            strokeSetup(color, w, false);
+            canvas.drawLine(x(x1), y(y1), x(x2), y(y2), paint);
+        }
+
+        @Override
+        public void quad(float x1, float y1, float cxq, float cyq,
+                         float x2, float y2, int color, float w, boolean dashed) {
+            strokeSetup(color, w, dashed);
+            Path path = new Path();
+            path.moveTo(x(x1), y(y1));
+            path.quadTo(x(cxq), y(cyq), x(x2), y(y2));
+            canvas.drawPath(path, paint);
+            paint.setPathEffect(null);
+        }
+
+        @Override
+        public void polygon(float[] xs, float[] ys, int fill) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(fill);
+            paint.setPathEffect(null);
+            Path path = new Path();
+            path.moveTo(x(xs[0]), y(ys[0]));
+            for (int i = 1; i < xs.length; i++) path.lineTo(x(xs[i]), y(ys[i]));
+            path.close();
+            canvas.drawPath(path, paint);
+        }
+
+        @Override
+        public void roundRect(float x, float y, float w, float h, float rad,
+                              int fill, int stroke, float strokeW) {
+            RectF rect = new RectF(x(x), y(y), x(x + w), y(y + h));
+            if (fill != 0) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(fill);
+                paint.setPathEffect(null);
+                canvas.drawRoundRect(rect, rad * r, rad * r, paint);
+            }
+            if (stroke != 0) {
+                strokeSetup(stroke, strokeW, false);
+                canvas.drawRoundRect(rect, rad * r, rad * r, paint);
+            }
+        }
+
+        @Override
+        public void text(String s, float x, float y, float size, int color) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(color);
+            paint.setPathEffect(null);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(size * r);
+            paint.setFakeBoldText(true);
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            canvas.drawText(s, x(x), y(y) - (fm.ascent + fm.descent) / 2f, paint);
+            paint.setFakeBoldText(false);
+        }
     }
 
     // ---------- Táctil ----------
@@ -504,7 +575,7 @@ public class BoardView extends View {
         snapshotPending = false;
         if (mode == MODE_MOVE) {
             // Elemento más cercano: icono, balón o jugador
-            float best = 0.75f;
+            float best = 0.88f;
             dragKind = -1;
             for (int i = 0; i < state.icons.size(); i++) {
                 float d = dist(x, y, state.icons.get(i).x, state.icons.get(i).y);
@@ -578,8 +649,13 @@ public class BoardView extends View {
             float nx = clamp(x + dragOffX, -0.3f, 21.4f);
             float ny = clamp(y + dragOffY, -0.5f, 9.5f);
             if (dragKind == 0) {
-                state.players[dragIndex][0] = nx;
-                state.players[dragIndex][1] = ny;
+                // Sin invadir la mitad contraria; el banquillo sí vale
+                // para ambos equipos (ver PlayerBounds).
+                float[] prev = state.players[dragIndex];
+                float[] pos = PlayerBounds.clampDrag(dragIndex < 6, nx, ny,
+                        prev[0], prev[1]);
+                prev[0] = pos[0];
+                prev[1] = pos[1];
             } else if (dragKind == 1) {
                 state.ball[0] = nx;
                 state.ball[1] = ny;

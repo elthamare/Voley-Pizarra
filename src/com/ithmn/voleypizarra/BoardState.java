@@ -126,6 +126,9 @@ public class BoardState {
         } catch (JSONException ignored) {
             // Estado corrupto: se devuelve el inicial
         }
+        // Desde la 1.5 nadie invade la mitad contraria: las jugadas
+        // guardadas antes se sanean al cargarlas (el banquillo vale).
+        PlayerBounds.sanitize(s.players);
         return s;
     }
 }

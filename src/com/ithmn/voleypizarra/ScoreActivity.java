@@ -48,6 +48,7 @@ public class ScoreActivity extends Activity {
     private TextView[] setsViews = new TextView[2];
     private LinearLayout[] panels = new LinearLayout[2];
     private Button undoBtn;
+    private Button[] minusBtns = new Button[2];
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -260,12 +261,35 @@ public class ScoreActivity extends Activity {
             name.setPadding(Ui.dp(this, 8), Ui.dp(this, 16), Ui.dp(this, 8), 0);
             panel.addView(name);
 
+            // Puntuación con botón «−» pequeño al lado para corregir
+            // despistes; consume su propio toque y no suma.
+            LinearLayout pointsRow = new LinearLayout(this);
+            pointsRow.setOrientation(LinearLayout.HORIZONTAL);
+            pointsRow.setGravity(Gravity.CENTER);
             TextView points = new TextView(this);
             points.setTextSize(110);
             points.setTextColor(on);
             points.setGravity(Gravity.CENTER);
             points.setIncludeFontPadding(false);
-            panel.addView(points);
+            pointsRow.addView(points);
+            Button minus = new Button(this);
+            minus.setText("−");
+            minus.setTextSize(26);
+            minus.setTextColor(on);
+            minus.setAllCaps(false);
+            minus.setMinWidth(0);
+            minus.setMinimumWidth(0);
+            minus.setMinHeight(0);
+            minus.setMinimumHeight(0);
+            minus.setPadding(0, 0, 0, Ui.dp(this, 4));
+            minus.setBackground(Ui.rounded(
+                    Color.argb(70, Color.red(on), Color.green(on), Color.blue(on)),
+                    22, this));
+            minus.setContentDescription("Restar un punto");
+            minus.setOnClickListener(v -> onSubtract(team));
+            pointsRow.addView(minus, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 44), 0, 4, this));
+            minusBtns[t] = minus;
+            panel.addView(pointsRow);
 
             TextView sets = new TextView(this);
             sets.setTextSize(20);
@@ -283,7 +307,7 @@ public class ScoreActivity extends Activity {
         root.addView(row, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1, 0, this));
 
         TextView hint = new TextView(this);
-        hint.setText("Toca el panel de un equipo para sumarle un punto");
+        hint.setText("Toca el panel para sumar · «−» resta un punto del set en curso");
         hint.setTextSize(14);
         hint.setTextColor(Ui.muted(this));
         hint.setGravity(Gravity.CENTER);
@@ -357,6 +381,14 @@ public class ScoreActivity extends Activity {
         }
     }
 
+    private void onSubtract(int team) {
+        if (!match.subtractPoint(team)) return;
+        save();
+        refresh();
+        // Doble vibración muy breve, distinta de la de sumar.
+        vibrate(new long[]{0, 25, 40, 25});
+    }
+
     private String setsSummary() {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < match.closedSets.size(); i++) {
@@ -392,6 +424,15 @@ public class ScoreActivity extends Activity {
             dots.append("  ").append(won);
             setsViews[t].setText(dots.toString());
             panels[t].setAlpha(match.finished && match.winner != t ? 0.55f : 1f);
+        }
+        for (int t = 0; t < 2; t++) {
+            // Deshabilitado a 0 o con el partido terminado: restar solo
+            // ajusta el set en curso, nunca reabre sets cerrados.
+            boolean can = match.canSubtract(t);
+            minusBtns[t].setEnabled(can);
+            minusBtns[t].setAlpha(can ? 1f : 0.35f);
+            minusBtns[t].setContentDescription(
+                    "Restar un punto a " + match.names[t]);
         }
         undoBtn.setEnabled(match.canUndo());
         undoBtn.setAlpha(match.canUndo() ? 1f : 0.4f);

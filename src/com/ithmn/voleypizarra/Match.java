@@ -10,7 +10,8 @@ import java.util.List;
  * Reglas: partido al mejor de 3 o de 5 sets. Sets a 25 puntos con
  * diferencia mínima de 2 y sin techo; el set decisivo (3.º o 5.º)
  * a 15 con diferencia de 2. El estado se deriva reproduciendo la
- * secuencia de puntos, así deshacer es quitar el último punto.
+ * secuencia de acciones (sumar o restar un punto), así deshacer es
+ * quitar la última acción, también si fue una resta.
  */
 public class Match {
     public static final int NONE = 0;
@@ -20,7 +21,8 @@ public class Match {
     public final int format; // 3 o 5
     public final String[] names = new String[2];
     public final int[] colors = new int[2];
-    public final List<Integer> points = new ArrayList<>(); // 0 o 1 por punto
+    // Acciones: 0/1 = punto para A/B; 2/3 = resta un punto a A/B (1.5).
+    public final List<Integer> actions = new ArrayList<>();
 
     // Estado derivado (se recalcula en recompute())
     public final List<int[]> closedSets = new ArrayList<>(); // [puntosA, puntosB]
@@ -55,7 +57,7 @@ public class Match {
     /** Añade un punto al equipo (0 o 1). Devuelve NONE/SET_WON/MATCH_WON. */
     public int addPoint(int team) {
         if (finished) return NONE;
-        points.add(team);
+        actions.add(team);
         recompute();
         if (finished) return MATCH_WON;
         // Si el último punto cerró un set, el marcador actual está a 0-0
@@ -64,16 +66,38 @@ public class Match {
         return NONE;
     }
 
-    /** Revierte el último punto, aunque hubiera cerrado set o partido. */
+    /**
+     * Resta un punto del set en curso a ese equipo, para corregir un
+     * despiste. No reabre sets cerrados ni toca su historial: si el
+     * equipo está a 0 en el set actual (incluido justo tras cerrarse
+     * un set) o el partido ya terminó, no hace nada y devuelve false.
+     * Restar tampoco cierra un set aunque deje diferencia de 2 con el
+     * objetivo alcanzado (p. ej. 25-24 -> 25-23): el cierre solo se
+     * comprueba al sumar. La resta queda en el historial de acciones,
+     * así que Deshacer la revierte como cualquier punto.
+     */
+    public boolean subtractPoint(int team) {
+        if (!canSubtract(team)) return false;
+        actions.add(team + 2);
+        recompute();
+        return true;
+    }
+
+    public boolean canSubtract(int team) {
+        if (finished) return false;
+        return (team == 0 ? currentA : currentB) > 0;
+    }
+
+    /** Revierte la última acción, aunque hubiera cerrado set o partido. */
     public boolean undo() {
-        if (points.isEmpty()) return false;
-        points.remove(points.size() - 1);
+        if (actions.isEmpty()) return false;
+        actions.remove(actions.size() - 1);
         recompute();
         return true;
     }
 
     public boolean canUndo() {
-        return !points.isEmpty();
+        return !actions.isEmpty();
     }
 
     private void recompute() {
@@ -84,9 +108,16 @@ public class Match {
         setsB = 0;
         finished = false;
         winner = -1;
-        for (int team : points) {
+        for (int action : actions) {
             if (finished) break;
-            if (team == 0) currentA++; else currentB++;
+            if (action >= 2) {
+                // Resta sobre el set en curso; nunca bajo cero y sin
+                // comprobar cierre de set (solo se cierra al sumar).
+                if (action == 2) currentA = Math.max(0, currentA - 1);
+                else currentB = Math.max(0, currentB - 1);
+                continue;
+            }
+            if (action == 0) currentA++; else currentB++;
             int target = (closedSets.size() == format - 1) ? 15 : 25;
             int hi = Math.max(currentA, currentB);
             int diff = Math.abs(currentA - currentB);
@@ -103,19 +134,23 @@ public class Match {
         }
     }
 
-    /** Serializa la secuencia de puntos como cadena de '0'/'1'. */
+    /**
+     * Serializa las acciones como cadena de dígitos '0'..'3'
+     * (0/1 sumar a A/B, 2/3 restar a A/B). Las cadenas guardadas por
+     * versiones anteriores solo traen '0'/'1' y se leen igual.
+     */
     public String pointsToString() {
-        StringBuilder sb = new StringBuilder(points.size());
-        for (int p : points) sb.append(p == 0 ? '0' : '1');
+        StringBuilder sb = new StringBuilder(actions.size());
+        for (int a : actions) sb.append((char) ('0' + a));
         return sb.toString();
     }
 
     public void loadPoints(String s) {
-        points.clear();
+        actions.clear();
         if (s != null) {
             for (int i = 0; i < s.length(); i++) {
                 char c = s.charAt(i);
-                if (c == '0' || c == '1') points.add(c - '0');
+                if (c >= '0' && c <= '3') actions.add(c - '0');
             }
         }
         recompute();

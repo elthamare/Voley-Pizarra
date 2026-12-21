@@ -13,6 +13,51 @@ App Android sencilla (Java puro, sin dependencias) con tres herramientas:
 - **Técnica**: fichas de las acciones del voley paso a paso, cada paso con
   su ilustración anime original (en `res/drawable-nodpi/`, sin conexión).
 
+## Novedades de la 1.5
+
+Pizarra de jugadas:
+
+- Cada equipo queda en su mitad: la ficha completa no cruza la red
+  al arrastrarla (se pega a ella y desliza en vertical). El
+  banquillo lateral sigue admitiendo jugadores de ambos equipos con
+  un arrastre directo: la ficha espera en el borde (red o entrada
+  del banquillo) mientras el dedo atraviesa la mitad contraria y
+  entra en cuanto el dedo llega a una zona permitida, sin invadir
+  nunca la mitad contraria ni quedarse atascada en las esquinas.
+  Las jugadas guardadas con jugadores en la mitad contraria se
+  sanean al cargarlas llevándolos al borde de su mitad (el
+  banquillo se respeta).
+- Las flechas rectas y los trazos a mano alzada se dibujan siempre
+  encima de todo lo demás (campo, iconos, jugadores y balón),
+  también el trazo en curso y en la exportación PNG.
+- Iconos de acción nuevos: no hay una simbología oficial de
+  acciones para pizarras, así que los símbolos anteriores se
+  sustituyen por pictogramas dibujados con Canvas (saque: balón en
+  arco punteado desde la línea de fondo; recepción: plataforma de
+  antebrazos; colocación: cestita de manos sobre la cabeza;
+  golpeo: mano que remata con flecha hacia abajo; bloqueo: manos
+  sobre la red), con la letra S/R/C/G/B como distintivo pequeño en
+  una esquina. Los botones de la barra muestran el mismo
+  pictograma junto a su etiqueta. La geometría es pura
+  (`IconArt`) y la lámina `iconos-preview.png` la dibuja con AWT
+  desde el mismo código (`test/IconPreview.java`).
+- Jugadores ligeramente más grandes (radio 0,42 -> 0,50 m, +19 %)
+  para moverlos mejor, con la zona de toque y los límites
+  ajustados; el balón crece lo mínimo (0,34 -> 0,36 m).
+
+Marcador:
+
+- Botón pequeño «−» junto a la puntuación de cada equipo para
+  restar un punto del set en curso si hay un despiste. No suma al
+  tocarlo, no baja de 0 y queda deshabilitado a 0 o con el partido
+  terminado. Restar nunca reabre sets cerrados ni toca su
+  historial, y tampoco cierra un set aunque deje el objetivo con
+  diferencia de 2 (el cierre solo se comprueba al sumar). La resta
+  queda en el historial de acciones, así que Deshacer la revierte,
+  y se guarda con el partido (las cadenas antiguas solo con sumas
+  se siguen leyendo). Vibración doble muy breve al restar, distinta
+  de la de sumar, si está activada.
+
 ## Novedades de la 1.4
 
 El apartado Técnica crece de 6 a 10 fichas: se añaden plancha, saque
@@ -82,6 +127,10 @@ javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/Match.java test
 java -cp /tmp/vp-test MatchTest
 javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconPlacement.java test/IconPlacementTest.java
 java -cp /tmp/vp-test IconPlacementTest
+javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconPlacement.java src/com/ithmn/voleypizarra/PlayerBounds.java test/PlayerBoundsTest.java
+java -cp /tmp/vp-test PlayerBoundsTest
+javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconArt.java test/IconPreview.java
+java -Djava.awt.headless=true -cp /tmp/vp-test IconPreview iconos-preview.png
 javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/TechniqueData.java test/TechniqueDataTest.java
 java -cp /tmp/vp-test TechniqueDataTest
 ```

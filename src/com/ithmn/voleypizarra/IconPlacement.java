@@ -13,8 +13,10 @@ import java.util.List;
  * otros iconos), dejando una pequeña separación visual.
  */
 public final class IconPlacement {
-    public static final float PLAYER_R = 0.42f;
-    public static final float BALL_R = 0.34f;
+    // Jugador algo más grande desde la 1.5 (0.42 -> 0.50, +19 %) para
+    // moverlo mejor; el balón crece lo mínimo (0.34 -> 0.36).
+    public static final float PLAYER_R = 0.50f;
+    public static final float BALL_R = 0.36f;
     public static final float ICON_R = 0.46f;
     public static final float GAP = 0.05f;
 

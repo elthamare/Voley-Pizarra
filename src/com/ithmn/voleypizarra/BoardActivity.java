@@ -137,6 +137,10 @@ public class BoardActivity extends Activity {
         for (int i = 0; i < ICON_NAMES.length; i++) {
             final int type = i;
             Button b = toolButton(BoardView.ICON_LETTERS[i] + " " + ICON_NAMES[i]);
+            // Mismo pictograma que en la pizarra, junto a la etiqueta.
+            b.setCompoundDrawablesWithIntrinsicBounds(
+                    BoardView.iconDrawable(i, Ui.dp(this, 26)), null, null, null);
+            b.setCompoundDrawablePadding(Ui.dp(this, 6));
             b.setOnClickListener(v -> {
                 currentIcon = type;
                 board.setIconType(type);

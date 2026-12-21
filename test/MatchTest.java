@@ -81,7 +81,70 @@ public class MatchTest {
         String s = m6.pointsToString();
         Match m7 = new Match(3, "A", "B", 0, 0);
         m7.loadPoints(s);
-        check("serializar/recargar puntos", m7.setsA == 1 && m7.currentB == 3 && m7.points.size() == m6.points.size());
+        check("serializar/recargar puntos", m7.setsA == 1 && m7.currentB == 3 && m7.actions.size() == m6.actions.size());
+
+        // Restar puntos (1.5): ajuste del set en curso
+        Match m8 = new Match(3, "A", "B", 0, 0);
+        toScore(m8, 10, 7);
+        check("restar con puntos >0", m8.subtractPoint(0)
+                && m8.currentA == 9 && m8.currentB == 7);
+        check("deshacer tras restar restaura el punto", m8.undo()
+                && m8.currentA == 10 && m8.currentB == 7);
+        check("deshacer de nuevo quita el último punto sumado", m8.undo()
+                && m8.currentA == 9 && m8.currentB == 7);
+        Match m9 = new Match(3, "A", "B", 0, 0);
+        check("restar en 0 no hace nada", !m9.subtractPoint(0) && !m9.canSubtract(0)
+                && m9.currentA == 0 && !m9.canUndo());
+        toScore(m9, 3, 0);
+        check("restar al equipo a 0 no hace nada", !m9.subtractPoint(1)
+                && m9.currentA == 3 && m9.currentB == 0);
+
+        // Restar no reabre sets cerrados ni toca el historial
+        Match m10 = new Match(3, "A", "B", 0, 0);
+        toScore(m10, 25, 20);
+        check("tras cerrar set, restar a 0-0 no reabre", !m10.subtractPoint(0)
+                && !m10.subtractPoint(1) && m10.setsA == 1
+                && m10.closedSets.get(0)[0] == 25 && m10.closedSets.get(0)[1] == 20);
+        toScore(m10, 5, 3);
+        check("restar en el set nuevo no toca el cerrado", m10.subtractPoint(1)
+                && m10.currentB == 2 && m10.setsA == 1
+                && m10.closedSets.get(0)[1] == 20);
+
+        // Restar no cierra un set aunque deje objetivo + diferencia
+        Match m11 = new Match(3, "A", "B", 0, 0);
+        toScore(m11, 25, 24);
+        check("25-24 restar a B no cierra el set", m11.subtractPoint(1)
+                && m11.currentA == 25 && m11.currentB == 23
+                && m11.closedSets.isEmpty());
+        check("sumar después sí cierra 26-23", m11.addPoint(0) == Match.SET_WON
+                && m11.closedSets.get(0)[0] == 26 && m11.closedSets.get(0)[1] == 23);
+
+        // Partido terminado: no se resta; deshacer sigue reabriendo
+        Match m12 = new Match(3, "A", "B", 0, 0);
+        toScore(m12, 25, 10);
+        toScore(m12, 25, 12);
+        check("partido terminado no resta", m12.finished
+                && !m12.subtractPoint(0) && !m12.subtractPoint(1)
+                && !m12.canSubtract(0) && !m12.canSubtract(1));
+        check("deshacer tras fin sigue reabriendo", m12.undo()
+                && !m12.finished && m12.currentA == 24);
+        check("y ya se puede restar", m12.subtractPoint(0) && m12.currentA == 23);
+
+        // La resta se serializa y se recarga (y lo viejo '0'/'1' vale)
+        Match m13 = new Match(3, "A", "B", 0, 0);
+        toScore(m13, 8, 6);
+        m13.subtractPoint(0);
+        m13.subtractPoint(1);
+        Match m14 = new Match(3, "A", "B", 0, 0);
+        m14.loadPoints(m13.pointsToString());
+        check("serializar/recargar con restas", m14.currentA == 7 && m14.currentB == 5
+                && m14.actions.size() == m13.actions.size());
+        check("deshacer tras recargar revierte la resta", m14.undo()
+                && m14.currentB == 6);
+        Match m15 = new Match(3, "A", "B", 0, 0);
+        m15.loadPoints("010011");
+        check("cadena antigua solo con sumas se lee igual",
+                m15.currentA == 3 && m15.currentB == 3);
 
         System.out.println(failures == 0 ? "TODOS LOS TESTS OK" : failures + " FALLOS");
         System.exit(failures == 0 ? 0 : 1);

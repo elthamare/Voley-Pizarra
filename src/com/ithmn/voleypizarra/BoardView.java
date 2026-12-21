@@ -1,0 +1,570 @@
+package com.ithmn.voleypizarra;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.DashPathEffect;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.view.MotionEvent;
+import android.view.View;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+/** Campo de voley interactivo: jugadores, balón, flechas e iconos. */
+public class BoardView extends View {
+    public static final int MODE_MOVE = 0;
+    public static final int MODE_ARROW = 1;
+    public static final int MODE_FREE = 2;
+    public static final int MODE_ICON = 3;
+    public static final int MODE_ERASE = 4;
+
+    public interface Listener {
+        void onStateChanged();
+    }
+
+    // Mundo: x -0.6..21.6 (campo 0..18 + banquillo), y -0.8..9.8
+    private static final float WORLD_X0 = -0.6f, WORLD_X1 = 21.6f;
+    private static final float WORLD_Y0 = -0.8f, WORLD_Y1 = 9.8f;
+
+    private BoardState state = new BoardState();
+    private int mode = MODE_MOVE;
+    private int drawColor = Color.parseColor("#212121");
+    private float drawWidth = 0.09f;
+    private int iconType = 0;
+    private int[] teamColors = {Color.parseColor("#1565C0"), Color.parseColor("#C62828")};
+    private Listener listener;
+
+    private final Deque<String> undoStack = new ArrayDeque<>();
+    private final Deque<String> redoStack = new ArrayDeque<>();
+
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    // Arrastre en curso
+    private int dragKind = -1; // 0 jugador, 1 balón, 2 icono
+    private int dragIndex = -1;
+    private float dragOffX, dragOffY;
+    private boolean dragMoved;
+    private BoardState.Drawing tempDrawing;
+    private boolean snapshotPending;
+
+    public BoardView(Context c) {
+        super(c);
+        setBackgroundColor(Color.parseColor("#1B5E20"));
+    }
+
+    public void setListener(Listener l) { listener = l; }
+    public void setMode(int m) { mode = m; }
+    public int getMode() { return mode; }
+    public void setDrawColor(int c) { drawColor = c; }
+    public void setDrawWidth(float w) { drawWidth = w; }
+    public void setIconType(int t) { iconType = t; }
+    public void setTeamColors(int a, int b) { teamColors[0] = a; teamColors[1] = b; invalidate(); }
+    public BoardState getState() { return state; }
+
+    public void loadState(BoardState s, boolean undoable) {
+        if (undoable) pushUndo();
+        state = s;
+        invalidate();
+        notifyChanged();
+    }
+
+    private void notifyChanged() {
+        if (listener != null) listener.onStateChanged();
+    }
+
+    private void pushUndo() {
+        undoStack.push(state.toJson());
+        if (undoStack.size() > 60) undoStack.removeLast();
+        redoStack.clear();
+    }
+
+    public boolean canUndo() { return !undoStack.isEmpty(); }
+    public boolean canRedo() { return !redoStack.isEmpty(); }
+
+    public void undo() {
+        if (undoStack.isEmpty()) return;
+        redoStack.push(state.toJson());
+        state = BoardState.fromJson(undoStack.pop());
+        invalidate();
+        notifyChanged();
+    }
+
+    public void redo() {
+        if (redoStack.isEmpty()) return;
+        undoStack.push(state.toJson());
+        state = BoardState.fromJson(redoStack.pop());
+        invalidate();
+        notifyChanged();
+    }
+
+    public void clearDrawings() {
+        if (state.drawings.isEmpty() && state.icons.isEmpty()) return;
+        pushUndo();
+        state.drawings.clear();
+        state.icons.clear();
+        invalidate();
+        notifyChanged();
+    }
+
+    public void resetPositions() {
+        pushUndo();
+        state.resetPositions();
+        invalidate();
+        notifyChanged();
+    }
+
+    // ---------- Transformación mundo <-> pantalla ----------
+
+    private float scaleFor(int w, int h) {
+        return Math.min(w / (WORLD_X1 - WORLD_X0), h / (WORLD_Y1 - WORLD_Y0));
+    }
+
+    private float offXFor(int w, int h) {
+        return (w - scaleFor(w, h) * (WORLD_X1 - WORLD_X0)) / 2f;
+    }
+
+    private float offYFor(int w, int h) {
+        return (h - scaleFor(w, h) * (WORLD_Y1 - WORLD_Y0)) / 2f;
+    }
+
+    private float sx(float wx, int w, int h) { return offXFor(w, h) + (wx - WORLD_X0) * scaleFor(w, h); }
+    private float sy(float wy, int w, int h) { return offYFor(w, h) + (wy - WORLD_Y0) * scaleFor(w, h); }
+    private float wx(float px) { return WORLD_X0 + (px - offXFor(getWidth(), getHeight())) / scaleFor(getWidth(), getHeight()); }
+    private float wy(float py) { return WORLD_Y0 + (py - offYFor(getWidth(), getHeight())) / scaleFor(getWidth(), getHeight()); }
+
+    private static float clamp(float v, float lo, float hi) {
+        return Math.max(lo, Math.min(hi, v));
+    }
+
+    // ---------- Dibujo ----------
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        drawScene(canvas, getWidth(), getHeight());
+    }
+
+    public Bitmap renderBitmap(int widthPx) {
+        int heightPx = Math.round(widthPx * (WORLD_Y1 - WORLD_Y0) / (WORLD_X1 - WORLD_X0));
+        Bitmap bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
+        drawScene(new Canvas(bmp), widthPx, heightPx);
+        return bmp;
+    }
+
+    private void drawScene(Canvas canvas, int w, int h) {
+        float s = scaleFor(w, h);
+        // Fondo (zona libre)
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.parseColor("#2E7D32"));
+        canvas.drawRect(0, 0, w, h, paint);
+
+        // Superficie del campo
+        paint.setColor(Color.parseColor("#F0B26B"));
+        canvas.drawRect(sx(0, w, h), sy(0, w, h), sx(18, w, h), sy(9, w, h), paint);
+        // Zonas de ataque con tono distinto
+        paint.setColor(Color.parseColor("#E89B4E"));
+        canvas.drawRect(sx(6, w, h), sy(0, w, h), sx(12, w, h), sy(9, w, h), paint);
+
+        // Banquillo
+        RectF bench = new RectF(sx(18.7f, w, h), sy(0, w, h), sx(21.3f, w, h), sy(9, w, h));
+        paint.setColor(Color.parseColor("#455A64"));
+        canvas.drawRoundRect(bench, s * 0.25f, s * 0.25f, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(Color.WHITE);
+        paint.setStrokeWidth(s * 0.05f);
+        paint.setPathEffect(new DashPathEffect(new float[]{s * 0.25f, s * 0.18f}, 0));
+        canvas.drawRoundRect(bench, s * 0.25f, s * 0.25f, paint);
+        paint.setPathEffect(null);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextSize(s * 0.42f);
+        paint.setFakeBoldText(true);
+        canvas.save();
+        canvas.translate(bench.centerX(), bench.centerY());
+        canvas.rotate(-90);
+        canvas.drawText("BANQUILLO", 0, s * 0.15f, paint);
+        canvas.restore();
+        paint.setFakeBoldText(false);
+
+        // Líneas del campo
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(Color.WHITE);
+        paint.setStrokeWidth(s * 0.07f);
+        canvas.drawRect(sx(0, w, h), sy(0, w, h), sx(18, w, h), sy(9, w, h), paint);
+        // Líneas de 3 metros
+        paint.setStrokeWidth(s * 0.06f);
+        canvas.drawLine(sx(6, w, h), sy(0, w, h), sx(6, w, h), sy(9, w, h), paint);
+        canvas.drawLine(sx(12, w, h), sy(0, w, h), sx(12, w, h), sy(9, w, h), paint);
+        // Prolongaciones de la línea de ataque (punteadas fuera del campo)
+        paint.setPathEffect(new DashPathEffect(new float[]{s * 0.2f, s * 0.15f}, 0));
+        canvas.drawLine(sx(6, w, h), sy(-0.5f, w, h), sx(6, w, h), sy(0, w, h), paint);
+        canvas.drawLine(sx(6, w, h), sy(9, w, h), sx(6, w, h), sy(9.5f, w, h), paint);
+        canvas.drawLine(sx(12, w, h), sy(-0.5f, w, h), sx(12, w, h), sy(0, w, h), paint);
+        canvas.drawLine(sx(12, w, h), sy(9, w, h), sx(12, w, h), sy(9.5f, w, h), paint);
+        paint.setPathEffect(null);
+
+        // Red
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.argb(200, 236, 239, 241));
+        canvas.drawRect(sx(8.93f, w, h), sy(-0.35f, w, h), sx(9.07f, w, h), sy(9.35f, w, h), paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(Color.parseColor("#37474F"));
+        paint.setStrokeWidth(s * 0.035f);
+        for (float y = -0.2f; y <= 9.2f; y += 0.45f) {
+            canvas.drawLine(sx(8.93f, w, h), sy(y, w, h), sx(9.07f, w, h), sy(y, w, h), paint);
+        }
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.parseColor("#263238"));
+        canvas.drawCircle(sx(9, w, h), sy(-0.45f, w, h), s * 0.14f, paint);
+        canvas.drawCircle(sx(9, w, h), sy(9.45f, w, h), s * 0.14f, paint);
+
+        // Dibujos (flechas y trazos)
+        for (BoardState.Drawing d : state.drawings) drawDrawing(canvas, d, w, h, s);
+        if (tempDrawing != null) drawDrawing(canvas, tempDrawing, w, h, s);
+
+        // Iconos
+        for (BoardState.Icon ic : state.icons) drawIcon(canvas, ic, w, h, s);
+
+        // Jugadores
+        for (int i = 0; i < 12; i++) {
+            float cx = sx(state.players[i][0], w, h);
+            float cy = sy(state.players[i][1], w, h);
+            float r = s * 0.42f;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(70, 0, 0, 0));
+            canvas.drawCircle(cx + s * 0.05f, cy + s * 0.07f, r, paint);
+            paint.setColor(teamColors[i / 6]);
+            canvas.drawCircle(cx, cy, r, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(Color.WHITE);
+            paint.setStrokeWidth(s * 0.06f);
+            canvas.drawCircle(cx, cy, r, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Ui.onColor(teamColors[i / 6]));
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(s * 0.5f);
+            paint.setFakeBoldText(true);
+            canvas.drawText(String.valueOf(i % 6 + 1), cx, cy + s * 0.18f, paint);
+            paint.setFakeBoldText(false);
+        }
+
+        // Balón
+        float bx = sx(state.ball[0], w, h);
+        float by = sy(state.ball[1], w, h);
+        float br = s * 0.34f;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.argb(70, 0, 0, 0));
+        canvas.drawCircle(bx + s * 0.04f, by + s * 0.06f, br, paint);
+        paint.setColor(Color.WHITE);
+        canvas.drawCircle(bx, by, br, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(Color.parseColor("#37474F"));
+        paint.setStrokeWidth(s * 0.045f);
+        canvas.drawCircle(bx, by, br, paint);
+        paint.setColor(Color.parseColor("#F9A825"));
+        Path seam = new Path();
+        seam.moveTo(bx - br, by - br * 0.3f);
+        seam.quadTo(bx, by + br * 0.5f, bx + br, by - br * 0.3f);
+        canvas.drawPath(seam, paint);
+        paint.setColor(Color.parseColor("#42A5F5"));
+        Path seam2 = new Path();
+        seam2.moveTo(bx - br * 0.3f, by - br);
+        seam2.quadTo(bx + br * 0.5f, by, bx - br * 0.3f, by + br);
+        canvas.drawPath(seam2, paint);
+    }
+
+    private void drawDrawing(Canvas canvas, BoardState.Drawing d, int w, int h, float s) {
+        if (d.pts.size() < 2) return;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(d.color);
+        paint.setStrokeWidth(Math.max(2f, d.width * s));
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        Path path = new Path();
+        float[] p0 = d.pts.get(0);
+        path.moveTo(sx(p0[0], w, h), sy(p0[1], w, h));
+        for (int i = 1; i < d.pts.size(); i++) {
+            float[] p = d.pts.get(i);
+            path.lineTo(sx(p[0], w, h), sy(p[1], w, h));
+        }
+        canvas.drawPath(path, paint);
+        if (d.arrow) {
+            float[] a = d.pts.get(d.pts.size() - 2);
+            float[] b = d.pts.get(d.pts.size() - 1);
+            float ang = (float) Math.atan2(b[1] - a[1], b[0] - a[0]);
+            float head = Math.max(0.35f, d.width * 4f);
+            float bx = sx(b[0], w, h), by = sy(b[1], w, h);
+            paint.setStyle(Paint.Style.FILL);
+            Path tri = new Path();
+            tri.moveTo(bx, by);
+            tri.lineTo(bx - head * s * (float) Math.cos(ang - 0.45),
+                    by - head * s * (float) Math.sin(ang - 0.45));
+            tri.lineTo(bx - head * s * (float) Math.cos(ang + 0.45),
+                    by - head * s * (float) Math.sin(ang + 0.45));
+            tri.close();
+            canvas.drawPath(tri, paint);
+        }
+        paint.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    static final int[] ICON_COLORS = {
+            Color.parseColor("#F9A825"), Color.parseColor("#00838F"),
+            Color.parseColor("#6A1B9A"), Color.parseColor("#C62828"),
+            Color.parseColor("#37474F")};
+    static final String[] ICON_LETTERS = {"S", "R", "C", "G", "B"};
+
+    private void drawIcon(Canvas canvas, BoardState.Icon ic, int w, int h, float s) {
+        float cx = sx(ic.x, w, h);
+        float cy = sy(ic.y, w, h);
+        float r = s * 0.46f;
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.argb(70, 0, 0, 0));
+        canvas.drawCircle(cx + s * 0.04f, cy + s * 0.06f, r, paint);
+        paint.setColor(Color.WHITE);
+        canvas.drawCircle(cx, cy, r, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(ICON_COLORS[ic.type]);
+        paint.setStrokeWidth(s * 0.09f);
+        canvas.drawCircle(cx, cy, r, paint);
+
+        // Símbolo sencillo por acción
+        paint.setStrokeWidth(s * 0.07f);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        float u = r * 0.55f;
+        switch (ic.type) {
+            case 0: // Saque: balón con flecha ascendente
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(cx - u * 0.4f, cy + u * 0.5f, u * 0.42f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawLine(cx - u * 0.1f, cy + u * 0.1f, cx + u * 0.8f, cy - u * 0.8f, paint);
+                canvas.drawLine(cx + u * 0.8f, cy - u * 0.8f, cx + u * 0.25f, cy - u * 0.75f, paint);
+                canvas.drawLine(cx + u * 0.8f, cy - u * 0.8f, cx + u * 0.75f, cy - u * 0.25f, paint);
+                break;
+            case 1: // Recepción: antebrazos en V y balón encima
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawLine(cx - u, cy + u * 0.2f, cx, cy + u * 0.85f, paint);
+                canvas.drawLine(cx + u, cy + u * 0.2f, cx, cy + u * 0.85f, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(cx, cy - u * 0.45f, u * 0.42f, paint);
+                break;
+            case 2: // Colocación: dos manos bajo el balón
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawArc(new RectF(cx - u, cy - u * 0.1f, cx - u * 0.05f, cy + u * 0.85f),
+                        20, 140, false, paint);
+                canvas.drawArc(new RectF(cx + u * 0.05f, cy - u * 0.1f, cx + u, cy + u * 0.85f),
+                        20, 140, false, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(cx, cy - u * 0.5f, u * 0.42f, paint);
+                break;
+            case 3: // Golpeo: estallido
+                paint.setStyle(Paint.Style.STROKE);
+                for (int i = 0; i < 8; i++) {
+                    double ang = i * Math.PI / 4;
+                    canvas.drawLine(cx + (float) Math.cos(ang) * u * 0.45f,
+                            cy + (float) Math.sin(ang) * u * 0.45f,
+                            cx + (float) Math.cos(ang) * u,
+                            cy + (float) Math.sin(ang) * u, paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(cx, cy, u * 0.34f, paint);
+                break;
+            default: // Bloqueo: muro de manos
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawRect(cx - u * 0.85f, cy - u * 0.85f, cx - u * 0.08f, cy + u * 0.85f, paint);
+                canvas.drawRect(cx + u * 0.08f, cy - u * 0.85f, cx + u * 0.85f, cy + u * 0.85f, paint);
+                canvas.drawLine(cx - u * 0.85f, cy, cx - u * 0.08f, cy, paint);
+                canvas.drawLine(cx + u * 0.08f, cy, cx + u * 0.85f, cy, paint);
+                break;
+        }
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        // Letra identificativa pequeña
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(ICON_COLORS[ic.type]);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextSize(s * 0.3f);
+        paint.setFakeBoldText(true);
+        canvas.drawText(ICON_LETTERS[ic.type], cx + r * 0.72f, cy + r * 0.95f, paint);
+        paint.setFakeBoldText(false);
+    }
+
+    // ---------- Táctil ----------
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        float x = wx(e.getX());
+        float y = wy(e.getY());
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                getParent().requestDisallowInterceptTouchEvent(true);
+                return onDown(x, y);
+            case MotionEvent.ACTION_MOVE:
+                return onMove(x, y);
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                return onUp(x, y, e.getActionMasked() == MotionEvent.ACTION_CANCEL);
+            default:
+                return super.onTouchEvent(e);
+        }
+    }
+
+    private boolean onDown(float x, float y) {
+        dragMoved = false;
+        snapshotPending = false;
+        if (mode == MODE_MOVE) {
+            // Elemento más cercano: icono, balón o jugador
+            float best = 0.75f;
+            dragKind = -1;
+            for (int i = 0; i < state.icons.size(); i++) {
+                float d = dist(x, y, state.icons.get(i).x, state.icons.get(i).y);
+                if (d < best) { best = d; dragKind = 2; dragIndex = i; }
+            }
+            float db = dist(x, y, state.ball[0], state.ball[1]);
+            if (db < best) { best = db; dragKind = 1; dragIndex = -1; }
+            for (int i = 0; i < 12; i++) {
+                float d = dist(x, y, state.players[i][0], state.players[i][1]);
+                if (d < best) { best = d; dragKind = 0; dragIndex = i; }
+            }
+            if (dragKind >= 0) {
+                float[] pos = dragPos();
+                dragOffX = pos[0] - x;
+                dragOffY = pos[1] - y;
+                pushUndo();
+                snapshotPending = true;
+            }
+            return true;
+        } else if (mode == MODE_ARROW || mode == MODE_FREE) {
+            tempDrawing = new BoardState.Drawing();
+            tempDrawing.arrow = mode == MODE_ARROW;
+            tempDrawing.color = drawColor;
+            tempDrawing.width = drawWidth;
+            tempDrawing.pts.add(new float[]{x, y});
+            if (mode == MODE_ARROW) tempDrawing.pts.add(new float[]{x, y});
+            return true;
+        } else if (mode == MODE_ICON) {
+            pushUndo();
+            state.icons.add(new BoardState.Icon(iconType,
+                    clamp(x, -0.3f, 21.4f), clamp(y, -0.5f, 9.5f)));
+            invalidate();
+            notifyChanged();
+            return true;
+        } else if (mode == MODE_ERASE) {
+            eraseAt(x, y);
+            return true;
+        }
+        return true;
+    }
+
+    private float[] dragPos() {
+        if (dragKind == 0) return state.players[dragIndex];
+        if (dragKind == 1) return state.ball;
+        BoardState.Icon ic = state.icons.get(dragIndex);
+        return new float[]{ic.x, ic.y};
+    }
+
+    private boolean onMove(float x, float y) {
+        if (mode == MODE_MOVE && dragKind >= 0) {
+            float nx = clamp(x + dragOffX, -0.3f, 21.4f);
+            float ny = clamp(y + dragOffY, -0.5f, 9.5f);
+            if (dragKind == 0) {
+                state.players[dragIndex][0] = nx;
+                state.players[dragIndex][1] = ny;
+            } else if (dragKind == 1) {
+                state.ball[0] = nx;
+                state.ball[1] = ny;
+            } else {
+                state.icons.get(dragIndex).x = nx;
+                state.icons.get(dragIndex).y = ny;
+            }
+            dragMoved = true;
+            invalidate();
+            return true;
+        }
+        if (tempDrawing != null) {
+            if (tempDrawing.arrow) {
+                tempDrawing.pts.set(1, new float[]{x, y});
+            } else {
+                float[] last = tempDrawing.pts.get(tempDrawing.pts.size() - 1);
+                if (dist(x, y, last[0], last[1]) > 0.08f) {
+                    tempDrawing.pts.add(new float[]{x, y});
+                }
+            }
+            invalidate();
+            return true;
+        }
+        return true;
+    }
+
+    private boolean onUp(float x, float y, boolean cancelled) {
+        if (mode == MODE_MOVE && dragKind >= 0) {
+            if (!dragMoved && snapshotPending && !undoStack.isEmpty()) {
+                undoStack.pop(); // toque sin arrastre: no ensuciar el deshacer
+            } else if (dragMoved) {
+                notifyChanged();
+            }
+            dragKind = -1;
+            snapshotPending = false;
+            return true;
+        }
+        if (tempDrawing != null) {
+            float[] first = tempDrawing.pts.get(0);
+            float len = 0;
+            for (int i = 1; i < tempDrawing.pts.size(); i++) {
+                float[] a = tempDrawing.pts.get(i - 1), b = tempDrawing.pts.get(i);
+                len += dist(a[0], a[1], b[0], b[1]);
+            }
+            if (!cancelled && len > 0.3f && tempDrawing.pts.size() >= 2) {
+                pushUndo();
+                state.drawings.add(tempDrawing);
+                notifyChanged();
+            }
+            tempDrawing = null;
+            invalidate();
+            return true;
+        }
+        return true;
+    }
+
+    private void eraseAt(float x, float y) {
+        float best = 0.65f;
+        int iconIdx = -1;
+        for (int i = 0; i < state.icons.size(); i++) {
+            float d = dist(x, y, state.icons.get(i).x, state.icons.get(i).y);
+            if (d < best) { best = d; iconIdx = i; }
+        }
+        int drawIdx = -1;
+        float bestDraw = 0.4f;
+        for (int i = 0; i < state.drawings.size(); i++) {
+            BoardState.Drawing d = state.drawings.get(i);
+            for (int j = 1; j < d.pts.size(); j++) {
+                float dd = distToSegment(x, y, d.pts.get(j - 1), d.pts.get(j));
+                if (dd < bestDraw) { bestDraw = dd; drawIdx = i; }
+            }
+        }
+        if (iconIdx >= 0 && (drawIdx < 0 || best <= bestDraw)) {
+            pushUndo();
+            state.icons.remove(iconIdx);
+        } else if (drawIdx >= 0) {
+            pushUndo();
+            state.drawings.remove(drawIdx);
+        } else {
+            return;
+        }
+        invalidate();
+        notifyChanged();
+    }
+
+    private static float dist(float x1, float y1, float x2, float y2) {
+        return (float) Math.hypot(x1 - x2, y1 - y2);
+    }
+
+    private static float distToSegment(float px, float py, float[] a, float[] b) {
+        float dx = b[0] - a[0], dy = b[1] - a[1];
+        float len2 = dx * dx + dy * dy;
+        float t = len2 == 0 ? 0 : clamp(((px - a[0]) * dx + (py - a[1]) * dy) / len2, 0, 1);
+        return dist(px, py, a[0] + t * dx, a[1] + t * dy);
+    }
+}

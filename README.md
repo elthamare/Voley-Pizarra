@@ -1,2 +1,45 @@
-# Voley-Pizarra
-Voley Pizarra
+# Voley Pizarra
+
+App Android sencilla (Java puro, sin dependencias) con dos herramientas:
+
+- **Marcador**: partido al mejor de 3 o 5 sets, sets a 25 (decisivo a 15)
+  con diferencia de 2, nombres y colores de equipo editables, deshacer,
+  vibración opcional y persistencia del partido en curso.
+- **Pizarra de jugadas** (horizontal): campo completo 18×9 m con red y
+  líneas de 3 m, 6 contra 6 jugadores arrastrables con banquillo lateral,
+  balón, flechas rectas y trazo libre (color y grosor), iconos de saque,
+  recepción, colocación, golpeo y bloqueo, deshacer/rehacer, jugadas
+  guardadas con nombre y exportación a PNG (galería o compartir).
+
+Paquete `com.ithmn.voleypizarra`, minSdk 26, targetSdk 34.
+Único permiso: `VIBRATE`.
+
+## Recompilar
+
+Requisitos: JDK 17 y Android SDK con `platforms;android-34` y
+`build-tools;34.0.0` en `~/workspace/android-sdk`
+(o define `ANDROID_SDK_ROOT`).
+
+```bash
+./build.sh        # genera voley-pizarra.apk firmado en debug
+```
+
+El script usa `aapt2`, `javac`, `d8`, `zipalign` y `apksigner`
+(sin Gradle). La clave de firma debug se genera en `debug.keystore` (raíz del
+proyecto) la primera vez y se reutiliza en cada compilación; si se
+borra, se crea otra y Android pedirá desinstalar la versión anterior
+antes de instalar la nueva.
+
+## Tests de la lógica de puntuación
+
+```bash
+javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/Match.java test/MatchTest.java
+java -cp /tmp/vp-test MatchTest
+```
+
+## Instalar en el móvil
+
+Copia `voley-pizarra.apk` al teléfono (o ábrelo desde el chat/archivos),
+toca el archivo y acepta permitir la instalación desde esa app cuando
+Android lo pida. Al ser una firma debug fuera de Play Store, puede
+aparecer un aviso de Play Protect: elige «Instalar de todas formas».

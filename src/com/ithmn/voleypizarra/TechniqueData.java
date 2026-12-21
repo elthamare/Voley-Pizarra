@@ -1,7 +1,7 @@
 package com.ithmn.voleypizarra;
 
 /**
- * Contenido del apartado «Técnica»: 6 fichas con pasos numerados.
+ * Contenido del apartado «Técnica»: 10 fichas con pasos numerados.
  * Cada paso referencia una ilustración anime original en res/drawable-nodpi.
  * Sin dependencias de Android (color como entero ARGB) para poder probarlo en JVM.
  */
@@ -63,6 +63,31 @@ public final class TechniqueData {
                 s("Entra a defender",
                   "Da un paso adelante dentro del campo y colócate en tu posición de defensa.", "tecnica_saque_6"),
             }),
+        new Action("Saque flotante en salto", "Carrera corta y golpe seco", 0xFFF9A825, "tecnica_saque_flotante_salto_5",
+            "Clave",
+            "A diferencia del saque en salto con efecto, aquí no se cierra la muñeca "
+            + "ni se acompaña el balón: golpe seco y brazo frenado, y el lanzamiento manda.",
+            new Step[]{
+                s("Sitúate tras la línea",
+                  "Colócate unos pasos detrás de la línea de fondo, con espacio para "
+                  + "la carrera corta.", "tecnica_saque_flotante_salto_1"),
+                s("Lanzamiento corto y sin efecto",
+                  "Lanza el balón corto y controlado, justo delante del hombro de "
+                  + "golpeo y sin darle efecto.", "tecnica_saque_flotante_salto_2"),
+                s("Carrera corta con ritmo",
+                  "Avanza dos o tres pasos con ritmo constante, sin acelerar de más: "
+                  + "es una carrera de ajuste, no de potencia.", "tecnica_saque_flotante_salto_3"),
+                s("Salto pequeño y alto",
+                  "Salta con los dos pies desde detrás de la línea, sin pisarla, "
+                  + "manteniendo el cuerpo alto y estirado.", "tecnica_saque_flotante_salto_4"),
+                s("Golpe seco, muñeca bloqueada",
+                  "Golpea en el punto más alto cómodo con el brazo totalmente "
+                  + "extendido y la mano abierta y firme en el centro posterior del "
+                  + "balón. La muñeca va bloqueada, sin cerrar: sin efecto, el balón "
+                  + "flota y se mueve en el aire.", "tecnica_saque_flotante_salto_5"),
+                s("Caída y a defender",
+                  "Cae dentro del campo con los dos pies y ve a tu posición de defensa.", "tecnica_saque_flotante_salto_6"),
+            }),
         new Action("Saque en salto", "Con carrera, como un remate", 0xFFD84315, "tecnica_saque_salto_6",
             "Variante flotante en salto",
             "Carrera corta, salto pequeño y golpe seco sin efecto, frenando el brazo "
@@ -111,6 +136,33 @@ public final class TechniqueData {
                 s("Recupera la posición",
                   "Tras el contacto, vuelve a la posición de espera listo para la "
                   + "siguiente jugada.", "tecnica_recepcion_6"),
+            }),
+        new Action("Recepción alta", "De dedos ante el flotante", 0xFF0097A7, "tecnica_recepcion_alta_5",
+            "Clave",
+            "Solo con saques flotantes que llegan altos: si el balón viene fuerte "
+            + "con efecto o bajo, antebrazos. Y ojo: el líbero no puede completar "
+            + "un ataque si recibe de dedos en la zona de ataque y el balón queda "
+            + "por encima de la red.",
+            new Step[]{
+                s("Lee y decide: dedos",
+                  "Si el saque flotante llega a la altura del hombro o de la cabeza, "
+                  + "recíbelo de dedos en vez de bajar a los antebrazos.", "tecnica_recepcion_alta_1"),
+                s("Ponte detrás del balón",
+                  "Muévete con pasos cortos para colocarte detrás de la trayectoria, "
+                  + "con el cuerpo alto.", "tecnica_recepcion_alta_2"),
+                s("Párate y sube las manos",
+                  "Llega parado debajo del balón y sube las manos sobre la frente, "
+                  + "con forma de cestita o ventana, como en la colocación.", "tecnica_recepcion_alta_3"),
+                s("Contacto sobre la frente",
+                  "Toca con las yemas de los dedos, con las muñecas firmes que "
+                  + "absorben el golpe. Sin retener ni lanzar el balón: debe rebotar "
+                  + "en un solo gesto.", "tecnica_recepcion_alta_4"),
+                s("Extiende hacia el colocador",
+                  "Empuja extendiendo brazos y cuerpo, orientando manos y tronco "
+                  + "hacia la zona del colocador.", "tecnica_recepcion_alta_5"),
+                s("Recupera la posición",
+                  "Tras el contacto, vuelve a la posición de espera listo para atacar "
+                  + "o cubrir.", "tecnica_recepcion_alta_6"),
             }),
         new Action("Colocación", "Toque de dedos", 0xFF6A1B9A, "tecnica_colocacion_5",
             "Clave",
@@ -161,6 +213,33 @@ public final class TechniqueData {
                   + "y firme cerrando la muñeca sobre el balón. Cae con los dos pies y "
                   + "las rodillas flexionadas, sin tocar la red ni pasar la línea central.", "tecnica_remate_6"),
             }),
+        new Action("Dejada", "La finta sobre el bloqueo", 0xFFAD1457, "tecnica_dejada_5",
+            "Clave y variantes",
+            "Dedos rígidos, nunca mano blanda. Si el bloqueo no salta o la defensa "
+            + "cubre el balón corto, remata de verdad. Variantes: el toque de "
+            + "nudillos y el roll shot, rodando el balón por encima del bloqueo "
+            + "con efecto hacia el fondo.",
+            new Step[]{
+                s("Lee el bloqueo y el hueco",
+                  "Observa si el bloqueo salta contigo y dónde queda el hueco: detrás "
+                  + "de él o junto a él. Espera como para rematar.", "tecnica_dejada_1"),
+                s("Carrera idéntica al remate",
+                  "Haz la misma carrera que en el remate, sin avisar: el engaño empieza "
+                  + "en los pies.", "tecnica_dejada_2"),
+                s("Batida y salto de remate",
+                  "Salta con los dos pies y la misma altura que para rematar, sin "
+                  + "frenar ni bajar el ritmo.", "tecnica_dejada_3"),
+                s("Armado completo",
+                  "Arma el brazo con el codo alto, igual que en el remate, y mantén el "
+                  + "engaño hasta el último instante.", "tecnica_dejada_4"),
+                s("Empuje corto al hueco",
+                  "En el punto más alto, con el brazo extendido, empuja el balón con "
+                  + "las yemas firmes por encima o junto al bloqueo, al hueco. Contacto "
+                  + "limpio, sin retener ni cucharear el balón.", "tecnica_dejada_5"),
+                s("Caída y a cubrir",
+                  "Cae con los dos pies y prepárate para cubrir el posible rechace o "
+                  + "el contraataque.", "tecnica_dejada_6"),
+            }),
         new Action("Bloqueo", "Manos sobre la red", 0xFF1565C0, "tecnica_bloqueo_5",
             "Error típico",
             "Saltar de lado persiguiendo el balón: desplázate por el suelo, frena de "
@@ -184,6 +263,31 @@ public final class TechniqueData {
                   + "hacia abajo.", "tecnica_bloqueo_5"),
                 s("Caída sin tocar la red",
                   "Cae con los dos pies retirando las manos hacia atrás, sin tocar la red.", "tecnica_bloqueo_6"),
+            }),
+        new Action("Plancha", "Defensa en el suelo", 0xFF2E7D32, "tecnica_plancha_4",
+            "Seguridad",
+            "Practícala antes en colchoneta y progresando de abajo arriba. Nunca "
+            + "caigas de rodillas ni de barbilla: primero se juega el balón y "
+            + "después se amortigua la caída.",
+            new Step[]{
+                s("Posición defensiva baja",
+                  "Lee el ataque desde una posición baja y equilibrada, con el balón "
+                  + "todavía lejos, delante de ti.", "tecnica_plancha_1"),
+                s("Zancada larga y baja",
+                  "Da una zancada larga hacia el balón bajando el centro de gravedad, "
+                  + "sin saltar todavía.", "tecnica_plancha_2"),
+                s("Lanzamiento rasante",
+                  "Lánzate bajo y en profundidad, no en altura, con los brazos "
+                  + "extendidos hacia el balón.", "tecnica_plancha_3"),
+                s("Contacto en el aire",
+                  "Juega el balón con los antebrazos o, si no llegas, con la mano plana "
+                  + "y la palma hacia abajo para que rebote en el dorso (la tortita o "
+                  + "pancake), mandándolo alto hacia el centro.", "tecnica_plancha_4"),
+                s("Caída como una flexión",
+                  "Apoya primero las manos, flexiona los codos y desliza pecho y abdomen "
+                  + "por el suelo, con la barbilla arriba y las rodillas sin tocar el suelo.", "tecnica_plancha_5"),
+                s("Arriba y a defender",
+                  "Levántate de inmediato y recupera tu posición: la jugada sigue.", "tecnica_plancha_6"),
             }),
     };
 }

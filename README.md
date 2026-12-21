@@ -13,6 +13,16 @@ App Android sencilla (Java puro, sin dependencias) con tres herramientas:
 - **Técnica**: fichas de las acciones del voley paso a paso, cada paso con
   su ilustración anime original (en `res/drawable-nodpi/`, sin conexión).
 
+## Novedades de la 1.4
+
+El apartado Técnica crece de 6 a 10 fichas: se añaden plancha, saque
+flotante en salto, recepción alta (de dedos) y dejada (finta), con el
+mismo formato de 6 pasos ilustrados anime originales por ficha (24
+paneles nuevos en `res/drawable-nodpi/tecnica_*.jpg`, 60 en total).
+Orden de la lista: saque, saque flotante en salto, saque en salto,
+recepción, recepción alta, colocación, remate, dejada, bloqueo y
+plancha.
+
 ## Novedades de la 1.3
 
 Las ilustraciones de palitos del apartado Técnica se sustituyen por

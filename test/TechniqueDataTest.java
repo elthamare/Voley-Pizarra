@@ -20,9 +20,10 @@ public class TechniqueDataTest {
     }
 
     public static void main(String[] args) {
-        check("hay 6 fichas", TechniqueData.ACTIONS.length == 6);
-        String[] expected = {"Saque", "Saque en salto", "Recepción",
-                "Colocación", "Remate", "Bloqueo"};
+        check("hay 10 fichas", TechniqueData.ACTIONS.length == 10);
+        String[] expected = {"Saque", "Saque flotante en salto", "Saque en salto",
+                "Recepción", "Recepción alta", "Colocación", "Remate", "Dejada",
+                "Bloqueo", "Plancha"};
         for (int i = 0; i < expected.length; i++) {
             check("ficha " + (i + 1) + " es " + expected[i],
                     TechniqueData.ACTIONS[i].title.equals(expected[i]));
@@ -44,8 +45,8 @@ public class TechniqueDataTest {
                                 && imageExists(step.image));
             }
         }
-        check("36 pasos ilustrados en total", totalSteps == 36);
-        check("36 ilustraciones distintas", images.size() == 36);
+        check("60 pasos ilustrados en total", totalSteps == 60);
+        check("60 ilustraciones distintas", images.size() == 60);
         System.out.println(failures == 0 ? "TODO OK" : failures + " FALLOS");
         if (failures > 0) System.exit(1);
     }

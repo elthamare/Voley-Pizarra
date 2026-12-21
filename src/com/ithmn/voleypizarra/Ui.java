@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 
 /** Utilidades de interfaz programática y tema claro/oscuro. */
@@ -53,6 +54,17 @@ public class Ui {
         b.setBackground(rounded(fill, 10, a));
         b.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));
         return b;
+    }
+
+    /** Ilustración de técnica desde res/drawable-nodpi, sin deformar. */
+    public static ImageView image(Context c, String drawableName, String description) {
+        ImageView v = new ImageView(c);
+        int id = c.getResources().getIdentifier(drawableName, "drawable", c.getPackageName());
+        if (id != 0) v.setImageResource(id);
+        v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        v.setAdjustViewBounds(true);
+        v.setContentDescription(description);
+        return v;
     }
 
     public static LinearLayout.LayoutParams lp(int w, int h, float weight, int marginDp, Context c) {

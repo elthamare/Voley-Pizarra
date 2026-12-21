@@ -51,8 +51,8 @@ public class TechniqueActivity extends Activity {
                 startActivity(intent);
             });
 
-            TechniqueView art = new TechniqueView(this, a.heroPoseId, a.color);
-            card.addView(art, new LinearLayout.LayoutParams(Ui.dp(this, 84), Ui.dp(this, 84)));
+            card.addView(Ui.image(this, a.heroImage, a.title),
+                    new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 108)));
 
             LinearLayout texts = new LinearLayout(this);
             texts.setOrientation(LinearLayout.VERTICAL);

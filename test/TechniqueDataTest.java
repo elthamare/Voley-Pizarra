@@ -1,5 +1,8 @@
-import com.ithmn.voleypizarra.TechniqueArt;
 import com.ithmn.voleypizarra.TechniqueData;
+
+import java.io.File;
+import java.util.HashSet;
+import java.util.Set;
 
 public class TechniqueDataTest {
     static int failures = 0;
@@ -9,22 +12,11 @@ public class TechniqueDataTest {
         if (!cond) failures++;
     }
 
-    static boolean inBounds(float v) { return v >= -8 && v <= 108; }
-
-    static boolean poseSane(TechniqueArt.Pose p) {
-        if (p == null) return false;
-        float[] coords = {
-            p.headX, p.headY, p.neckX, p.neckY,
-            p.shLX, p.shLY, p.shRX, p.shRY, p.elLX, p.elLY, p.elRX, p.elRY,
-            p.wrLX, p.wrLY, p.wrRX, p.wrRY, p.hipLX, p.hipLY, p.hipRX, p.hipRY,
-            p.knLX, p.knLY, p.knRX, p.knRY, p.anLX, p.anLY, p.anRX, p.anRY};
-        for (float v : coords) if (!inBounds(v)) return false;
-        if (p.ballX >= 0 && (!inBounds(p.ballX) || !inBounds(p.ballY))) return false;
-        for (float[] a : p.arrows) {
-            if (a.length != 5) return false;
-            for (int i = 0; i < 4; i++) if (!inBounds(a[i])) return false;
-        }
-        return true;
+    /** El recurso existe en res/drawable-nodpi (ejecutar desde la raíz del proyecto). */
+    static boolean imageExists(String name) {
+        if (name == null || !name.matches("tecnica_[a-z_]+_[1-6]")) return false;
+        File f = new File("res/drawable-nodpi/" + name + ".jpg");
+        return f.isFile() && f.length() > 1000;
     }
 
     public static void main(String[] args) {
@@ -36,21 +28,24 @@ public class TechniqueDataTest {
                     TechniqueData.ACTIONS[i].title.equals(expected[i]));
         }
         int totalSteps = 0;
+        Set<String> images = new HashSet<>();
         for (TechniqueData.Action a : TechniqueData.ACTIONS) {
             check(a.title + ": 5-6 pasos",
                     a.steps.length >= 5 && a.steps.length <= 6);
-            check(a.title + ": ilustración de cabecera válida",
-                    poseSane(TechniqueArt.get(a.heroPoseId)));
+            check(a.title + ": ilustración de cabecera existe (" + a.heroImage + ")",
+                    imageExists(a.heroImage));
             check(a.title + ": clave/error típico presente",
                     a.tip != null && a.tip.length() > 20);
             for (TechniqueData.Step step : a.steps) {
                 totalSteps++;
-                check(a.title + " / " + step.title + ": texto e ilustración",
+                images.add(step.image);
+                check(a.title + " / " + step.title + ": texto e ilustración (" + step.image + ")",
                         step.text != null && step.text.length() > 20
-                                && poseSane(TechniqueArt.get(step.poseId)));
+                                && imageExists(step.image));
             }
         }
         check("36 pasos ilustrados en total", totalSteps == 36);
+        check("36 ilustraciones distintas", images.size() == 36);
         System.out.println(failures == 0 ? "TODO OK" : failures + " FALLOS");
         if (failures > 0) System.exit(1);
     }

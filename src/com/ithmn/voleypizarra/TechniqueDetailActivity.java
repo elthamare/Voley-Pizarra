@@ -31,9 +31,10 @@ public class TechniqueDetailActivity extends Activity {
         header.setBackground(Ui.roundedStroke(Ui.card(this), a.color, 14, this));
         header.setPadding(Ui.dp(this, 12), Ui.dp(this, 8), Ui.dp(this, 12), Ui.dp(this, 12));
 
-        TechniqueView hero = new TechniqueView(this, a.heroPoseId, a.color);
-        header.addView(hero, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 210)));
+        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(
+                Ui.dp(this, 280), Ui.dp(this, 420));
+        heroLp.gravity = Gravity.CENTER_HORIZONTAL;
+        header.addView(Ui.image(this, a.heroImage, a.title), heroLp);
 
         TextView title = new TextView(this);
         title.setText(a.title);
@@ -62,9 +63,10 @@ public class TechniqueDetailActivity extends Activity {
             card.setBackground(Ui.rounded(Ui.card(this), 12, this));
             card.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 14));
 
-            TechniqueView art = new TechniqueView(this, step.poseId, a.color);
-            card.addView(art, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 180)));
+            LinearLayout.LayoutParams artLp = new LinearLayout.LayoutParams(
+                    Ui.dp(this, 260), Ui.dp(this, 390));
+            artLp.gravity = Gravity.CENTER_HORIZONTAL;
+            card.addView(Ui.image(this, step.image, step.title), artLp);
 
             TextView stepTitle = new TextView(this);
             stepTitle.setText((i + 1) + ". " + step.title);

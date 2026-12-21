@@ -11,7 +11,16 @@ App Android sencilla (Java puro, sin dependencias) con tres herramientas:
   recepción, colocación, golpeo y bloqueo, deshacer/rehacer, jugadas
   guardadas con nombre y exportación a PNG (galería o compartir).
 - **Técnica**: fichas de las acciones del voley paso a paso, cada paso con
-  su ilustración (figuras dibujadas por código, sin imágenes externas).
+  su ilustración anime original (en `res/drawable-nodpi/`, sin conexión).
+
+## Novedades de la 1.3
+
+Las ilustraciones de palitos del apartado Técnica se sustituyen por
+ilustraciones anime originales (personaje propio con uniforme naranja y
+negro), una por paso: 36 paneles en `res/drawable-nodpi/tecnica_*.jpg`.
+La lista y la cabecera de cada ficha usan el panel del contacto. Los
+textos de los pasos no cambian. Se retiran `TechniqueArt` y
+`TechniqueView`.
 
 ## Novedades de la 1.2
 
@@ -63,7 +72,7 @@ javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/Match.java test
 java -cp /tmp/vp-test MatchTest
 javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconPlacement.java test/IconPlacementTest.java
 java -cp /tmp/vp-test IconPlacementTest
-javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/TechniqueArt.java src/com/ithmn/voleypizarra/TechniqueData.java test/TechniqueDataTest.java
+javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/TechniqueData.java test/TechniqueDataTest.java
 java -cp /tmp/vp-test TechniqueDataTest
 ```
 

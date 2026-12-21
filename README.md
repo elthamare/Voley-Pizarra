@@ -5,13 +5,49 @@ App Android sencilla (Java puro, sin dependencias) con tres herramientas:
 - **Marcador**: partido al mejor de 3 o 5 sets, sets a 25 (decisivo a 15)
   con diferencia de 2, nombres y colores de equipo editables, deshacer,
   vibración opcional y persistencia del partido en curso.
-- **Pizarra de jugadas** (horizontal): campo completo 18×9 m con red y
-  líneas de 3 m, 6 contra 6 jugadores arrastrables con banquillo lateral,
+- **Pizarra de jugadas** (vertical): campo completo 18×9 m de abajo
+  hacia arriba, con red horizontal en el centro y líneas de 3 m,
+  6 contra 6 jugadores arrastrables con banquillo en franja lateral,
+  botones abajo y ayuda «?» con cómo usar cada función,
   balón, flechas rectas y trazo libre (color y grosor), iconos de saque,
   recepción, colocación, golpeo y bloqueo, deshacer/rehacer, jugadas
   guardadas con nombre y exportación a PNG (galería o compartir).
 - **Técnica**: fichas de las acciones del voley paso a paso, cada paso con
   su ilustración anime original (en `res/drawable-nodpi/`, sin conexión).
+
+## Novedades de la 1.6
+
+La pizarra de jugadas pasa a modo vertical:
+
+- Campo orientado de abajo hacia arriba: el equipo que antes estaba
+  a la izquierda queda en la mitad de abajo y el de la derecha en la
+  de arriba, con la red horizontal en el centro. Las coordenadas
+  internas y el formato de jugadas guardadas no cambian (rotación
+  solo de dibujo y de entrada táctil, en `BoardLayout`), así que las
+  jugadas y el estado de la 1.5 se cargan sin migración y se ven
+  igual pero en vertical. La exportación PNG también es vertical.
+- Banquillo en franja vertical estrecha a la derecha del campo, a
+  todo su alto, con su etiqueta en vertical. Aparcar y desaparcar
+  es un arrastre lateral directo desde cualquiera de las dos
+  mitades, sin cruzar la contraria; la ficha sigue al dedo a la
+  misma altura al entrar y salir de la franja.
+- Todos los menús y botones abajo, en tres filas compactas
+  deslizables de lado (modos e iconos; color, grosor y
+  deshacer/rehacer; limpiar, posiciones iniciales, guardar, jugadas
+  y exportar), sin textos de título en la pantalla para dejar el
+  máximo alto al campo.
+- Botón de ayuda «?» fijo a la derecha de la primera fila: abre un
+  diálogo con scroll que explica cada función y botón (mover y
+  banquillo, flecha, trazo, color y grosor, iconos de acción,
+  borrar, deshacer/rehacer, limpiar, posiciones iniciales,
+  guardar/cargar/borrar jugadas y exportar/compartir).
+- Todo lo de la 1.5 sigue igual en vertical: mitad propia sin
+  invadir, flechas y trazos siempre encima, iconos pictograma sin
+  superposiciones y jugadores grandes. Marcador y Técnica no
+  cambian.
+- Previsualización del diseño en `pizarra-vertical-preview.png`,
+  dibujada con AWT desde la misma transformación `BoardLayout` y
+  la geometría de iconos `IconArt` (`test/BoardPreview.java`).
 
 ## Novedades de la 1.5
 
@@ -131,6 +167,10 @@ javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconPlacement.j
 java -cp /tmp/vp-test PlayerBoundsTest
 javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconArt.java test/IconPreview.java
 java -Djava.awt.headless=true -cp /tmp/vp-test IconPreview iconos-preview.png
+javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconPlacement.java src/com/ithmn/voleypizarra/PlayerBounds.java src/com/ithmn/voleypizarra/BoardLayout.java test/BoardLayoutTest.java
+java -cp /tmp/vp-test BoardLayoutTest
+javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconPlacement.java src/com/ithmn/voleypizarra/PlayerBounds.java src/com/ithmn/voleypizarra/BoardLayout.java src/com/ithmn/voleypizarra/IconArt.java test/IconPreview.java test/BoardPreview.java
+java -Djava.awt.headless=true -cp /tmp/vp-test BoardPreview pizarra-vertical-preview.png
 javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/TechniqueData.java test/TechniqueDataTest.java
 java -cp /tmp/vp-test TechniqueDataTest
 ```

@@ -32,9 +32,9 @@ public class BoardView extends View {
         void onStateChanged();
     }
 
-    // Mundo: x -0.6..21.6 (campo 0..18 + banquillo), y -0.8..9.8
-    private static final float WORLD_X0 = -0.6f, WORLD_X1 = 21.6f;
-    private static final float WORLD_Y0 = -0.8f, WORLD_Y1 = 9.8f;
+    // Vista vertical (1.6): mundo visual de BoardLayout (u derecha,
+    // v abajo). Las coordenadas internas y los datos guardados no
+    // cambian; solo se rota el dibujo y la entrada táctil.
 
     private BoardState state = new BoardState();
     private int mode = MODE_MOVE;
@@ -52,7 +52,10 @@ public class BoardView extends View {
     // Arrastre en curso
     private int dragKind = -1; // 0 jugador, 1 balón, 2 icono
     private int dragIndex = -1;
-    private float dragOffX, dragOffY;
+    // Desfase dedo-ficha en coordenadas visuales, para que al cruzar
+    // entre pista y franja del banquillo la ficha siga al dedo sin
+    // saltos (la representación interna cambia en la frontera).
+    private float dragOffU, dragOffV;
     private float dragStartX, dragStartY;
     private boolean dragMoved;
     private BoardState.Drawing tempDrawing;
@@ -213,23 +216,49 @@ public class BoardView extends View {
     }
 
     // ---------- Transformación mundo <-> pantalla ----------
+    // Interno (x,y) -> visual (u,v) con BoardLayout -> píxeles.
 
     private float scaleFor(int w, int h) {
-        return Math.min(w / (WORLD_X1 - WORLD_X0), h / (WORLD_Y1 - WORLD_Y0));
+        return Math.min(w / (BoardLayout.WORLD_U1 - BoardLayout.WORLD_U0),
+                h / (BoardLayout.WORLD_V1 - BoardLayout.WORLD_V0));
     }
 
     private float offXFor(int w, int h) {
-        return (w - scaleFor(w, h) * (WORLD_X1 - WORLD_X0)) / 2f;
+        return (w - scaleFor(w, h) * (BoardLayout.WORLD_U1 - BoardLayout.WORLD_U0)) / 2f;
     }
 
     private float offYFor(int w, int h) {
-        return (h - scaleFor(w, h) * (WORLD_Y1 - WORLD_Y0)) / 2f;
+        return (h - scaleFor(w, h) * (BoardLayout.WORLD_V1 - BoardLayout.WORLD_V0)) / 2f;
     }
 
-    private float sx(float wx, int w, int h) { return offXFor(w, h) + (wx - WORLD_X0) * scaleFor(w, h); }
-    private float sy(float wy, int w, int h) { return offYFor(w, h) + (wy - WORLD_Y0) * scaleFor(w, h); }
-    private float wx(float px) { return WORLD_X0 + (px - offXFor(getWidth(), getHeight())) / scaleFor(getWidth(), getHeight()); }
-    private float wy(float py) { return WORLD_Y0 + (py - offYFor(getWidth(), getHeight())) / scaleFor(getWidth(), getHeight()); }
+    /** Visual u -> píxel horizontal. */
+    private float pu(float u, int w, int h) {
+        return offXFor(w, h) + (u - BoardLayout.WORLD_U0) * scaleFor(w, h);
+    }
+
+    /** Visual v -> píxel vertical. */
+    private float pv(float v, int w, int h) {
+        return offYFor(w, h) + (v - BoardLayout.WORLD_V0) * scaleFor(w, h);
+    }
+
+    /** Interno (x,y) -> píxel horizontal. */
+    private float sx(float x, float y, int w, int h) {
+        return pu(BoardLayout.toVisual(x, y)[0], w, h);
+    }
+
+    /** Interno (x,y) -> píxel vertical. */
+    private float sy(float x, float y, int w, int h) {
+        return pv(BoardLayout.toVisual(x, y)[1], w, h);
+    }
+
+    /** Píxel -> visual (u,v). */
+    private float[] visualAt(float px, float py) {
+        int w = getWidth(), h = getHeight();
+        float s = scaleFor(w, h);
+        return new float[]{
+                BoardLayout.WORLD_U0 + (px - offXFor(w, h)) / s,
+                BoardLayout.WORLD_V0 + (py - offYFor(w, h)) / s};
+    }
 
     private static float clamp(float v, float lo, float hi) {
         return Math.max(lo, Math.min(hi, v));
@@ -243,8 +272,11 @@ public class BoardView extends View {
         drawScene(canvas, getWidth(), getHeight());
     }
 
-    public Bitmap renderBitmap(int widthPx) {
-        int heightPx = Math.round(widthPx * (WORLD_Y1 - WORLD_Y0) / (WORLD_X1 - WORLD_X0));
+    /** PNG vertical, con la misma orientación que la pantalla. */
+    public Bitmap renderBitmap(int heightPx) {
+        int widthPx = Math.round(heightPx
+                * (BoardLayout.WORLD_U1 - BoardLayout.WORLD_U0)
+                / (BoardLayout.WORLD_V1 - BoardLayout.WORLD_V0));
         Bitmap bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
         drawScene(new Canvas(bmp), widthPx, heightPx);
         return bmp;
@@ -257,15 +289,17 @@ public class BoardView extends View {
         paint.setColor(Color.parseColor("#2E7D32"));
         canvas.drawRect(0, 0, w, h, paint);
 
-        // Superficie del campo
+        // Superficie del campo: largo en vertical, red horizontal en
+        // el centro. Equipo de abajo v 9..18, equipo de arriba v 0..9.
         paint.setColor(Color.parseColor("#F0B26B"));
-        canvas.drawRect(sx(0, w, h), sy(0, w, h), sx(18, w, h), sy(9, w, h), paint);
-        // Zonas de ataque con tono distinto
+        canvas.drawRect(pu(0, w, h), pv(0, w, h), pu(9, w, h), pv(18, w, h), paint);
+        // Zonas de ataque con tono distinto (3 m a cada lado de la red)
         paint.setColor(Color.parseColor("#E89B4E"));
-        canvas.drawRect(sx(6, w, h), sy(0, w, h), sx(12, w, h), sy(9, w, h), paint);
+        canvas.drawRect(pu(0, w, h), pv(6, w, h), pu(9, w, h), pv(12, w, h), paint);
 
-        // Banquillo
-        RectF bench = new RectF(sx(18.7f, w, h), sy(0, w, h), sx(21.3f, w, h), sy(9, w, h));
+        // Banquillo: franja vertical a la derecha, a todo el alto.
+        RectF bench = new RectF(pu(BoardLayout.BENCH_U0, w, h), pv(BoardLayout.BENCH_V0, w, h),
+                pu(BoardLayout.BENCH_U1, w, h), pv(BoardLayout.BENCH_V1, w, h));
         paint.setColor(Color.parseColor("#455A64"));
         canvas.drawRoundRect(bench, s * 0.25f, s * 0.25f, paint);
         paint.setStyle(Paint.Style.STROKE);
@@ -289,41 +323,41 @@ public class BoardView extends View {
         paint.setStyle(Paint.Style.STROKE);
         paint.setColor(Color.WHITE);
         paint.setStrokeWidth(s * 0.07f);
-        canvas.drawRect(sx(0, w, h), sy(0, w, h), sx(18, w, h), sy(9, w, h), paint);
-        // Líneas de 3 metros
+        canvas.drawRect(pu(0, w, h), pv(0, w, h), pu(9, w, h), pv(18, w, h), paint);
+        // Líneas de 3 metros (horizontales)
         paint.setStrokeWidth(s * 0.06f);
-        canvas.drawLine(sx(6, w, h), sy(0, w, h), sx(6, w, h), sy(9, w, h), paint);
-        canvas.drawLine(sx(12, w, h), sy(0, w, h), sx(12, w, h), sy(9, w, h), paint);
+        canvas.drawLine(pu(0, w, h), pv(6, w, h), pu(9, w, h), pv(6, w, h), paint);
+        canvas.drawLine(pu(0, w, h), pv(12, w, h), pu(9, w, h), pv(12, w, h), paint);
         // Prolongaciones de la línea de ataque (punteadas fuera del campo)
         paint.setPathEffect(new DashPathEffect(new float[]{s * 0.2f, s * 0.15f}, 0));
-        canvas.drawLine(sx(6, w, h), sy(-0.5f, w, h), sx(6, w, h), sy(0, w, h), paint);
-        canvas.drawLine(sx(6, w, h), sy(9, w, h), sx(6, w, h), sy(9.5f, w, h), paint);
-        canvas.drawLine(sx(12, w, h), sy(-0.5f, w, h), sx(12, w, h), sy(0, w, h), paint);
-        canvas.drawLine(sx(12, w, h), sy(9, w, h), sx(12, w, h), sy(9.5f, w, h), paint);
+        canvas.drawLine(pu(-0.5f, w, h), pv(6, w, h), pu(0, w, h), pv(6, w, h), paint);
+        canvas.drawLine(pu(9, w, h), pv(6, w, h), pu(9.5f, w, h), pv(6, w, h), paint);
+        canvas.drawLine(pu(-0.5f, w, h), pv(12, w, h), pu(0, w, h), pv(12, w, h), paint);
+        canvas.drawLine(pu(9, w, h), pv(12, w, h), pu(9.5f, w, h), pv(12, w, h), paint);
         paint.setPathEffect(null);
 
-        // Red
+        // Red (horizontal, en el centro)
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.argb(200, 236, 239, 241));
-        canvas.drawRect(sx(8.93f, w, h), sy(-0.35f, w, h), sx(9.07f, w, h), sy(9.35f, w, h), paint);
+        canvas.drawRect(pu(-0.35f, w, h), pv(8.93f, w, h), pu(9.35f, w, h), pv(9.07f, w, h), paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setColor(Color.parseColor("#37474F"));
         paint.setStrokeWidth(s * 0.035f);
-        for (float y = -0.2f; y <= 9.2f; y += 0.45f) {
-            canvas.drawLine(sx(8.93f, w, h), sy(y, w, h), sx(9.07f, w, h), sy(y, w, h), paint);
+        for (float u = -0.2f; u <= 9.2f; u += 0.45f) {
+            canvas.drawLine(pu(u, w, h), pv(8.93f, w, h), pu(u, w, h), pv(9.07f, w, h), paint);
         }
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.parseColor("#263238"));
-        canvas.drawCircle(sx(9, w, h), sy(-0.45f, w, h), s * 0.14f, paint);
-        canvas.drawCircle(sx(9, w, h), sy(9.45f, w, h), s * 0.14f, paint);
+        canvas.drawCircle(pu(-0.45f, w, h), pv(9, w, h), s * 0.14f, paint);
+        canvas.drawCircle(pu(9.45f, w, h), pv(9, w, h), s * 0.14f, paint);
 
         // Iconos
         for (BoardState.Icon ic : state.icons) drawIcon(canvas, ic, w, h, s);
 
         // Jugadores
         for (int i = 0; i < 12; i++) {
-            float cx = sx(state.players[i][0], w, h);
-            float cy = sy(state.players[i][1], w, h);
+            float cx = sx(state.players[i][0], state.players[i][1], w, h);
+            float cy = sy(state.players[i][0], state.players[i][1], w, h);
             float r = s * IconPlacement.PLAYER_R;
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Color.argb(70, 0, 0, 0));
@@ -346,8 +380,8 @@ public class BoardView extends View {
         }
 
         // Balón
-        float bx = sx(state.ball[0], w, h);
-        float by = sy(state.ball[1], w, h);
+        float bx = sx(state.ball[0], state.ball[1], w, h);
+        float by = sy(state.ball[0], state.ball[1], w, h);
         float br = s * IconPlacement.BALL_R;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.argb(70, 0, 0, 0));
@@ -386,18 +420,20 @@ public class BoardView extends View {
         paint.setStrokeJoin(Paint.Join.ROUND);
         Path path = new Path();
         float[] p0 = d.pts.get(0);
-        path.moveTo(sx(p0[0], w, h), sy(p0[1], w, h));
+        path.moveTo(sx(p0[0], p0[1], w, h), sy(p0[0], p0[1], w, h));
         for (int i = 1; i < d.pts.size(); i++) {
             float[] p = d.pts.get(i);
-            path.lineTo(sx(p[0], w, h), sy(p[1], w, h));
+            path.lineTo(sx(p[0], p[1], w, h), sy(p[0], p[1], w, h));
         }
         canvas.drawPath(path, paint);
         if (d.arrow) {
             float[] a = d.pts.get(d.pts.size() - 2);
             float[] b = d.pts.get(d.pts.size() - 1);
-            float ang = (float) Math.atan2(b[1] - a[1], b[0] - a[0]);
+            float[] va = BoardLayout.toVisual(a[0], a[1]);
+            float[] vb = BoardLayout.toVisual(b[0], b[1]);
+            float ang = (float) Math.atan2(vb[1] - va[1], vb[0] - va[0]);
             float head = Math.max(0.35f, d.width * 4f);
-            float bx = sx(b[0], w, h), by = sy(b[1], w, h);
+            float bx = sx(b[0], b[1], w, h), by = sy(b[0], b[1], w, h);
             paint.setStyle(Paint.Style.FILL);
             Path tri = new Path();
             tri.moveTo(bx, by);
@@ -415,8 +451,8 @@ public class BoardView extends View {
     static final String[] ICON_LETTERS = IconArt.LETTERS;
 
     private void drawIcon(Canvas canvas, BoardState.Icon ic, int w, int h, float s) {
-        float cx = sx(ic.x, w, h);
-        float cy = sy(ic.y, w, h);
+        float cx = sx(ic.x, ic.y, w, h);
+        float cy = sy(ic.x, ic.y, w, h);
         float r = s * IconPlacement.ICON_R;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.argb(70, 0, 0, 0));
@@ -554,23 +590,31 @@ public class BoardView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        float x = wx(e.getX());
-        float y = wy(e.getY());
+        // Dedo -> visual (u,v) -> interno (x,y). La lógica sigue en
+        // coordenadas internas; la vista vertical solo rota la entrada.
+        float[] uv = visualAt(e.getX(), e.getY());
+        float[] xy = BoardLayout.toInternal(uv[0], uv[1]);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 getParent().requestDisallowInterceptTouchEvent(true);
-                return onDown(x, y);
+                return onDown(xy[0], xy[1], uv[0], uv[1]);
             case MotionEvent.ACTION_MOVE:
-                return onMove(x, y);
+                return onMove(xy[0], xy[1], uv[0], uv[1]);
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                return onUp(x, y, e.getActionMasked() == MotionEvent.ACTION_CANCEL);
+                return onUp(xy[0], xy[1], e.getActionMasked() == MotionEvent.ACTION_CANCEL);
             default:
                 return super.onTouchEvent(e);
         }
     }
 
-    private boolean onDown(float x, float y) {
+    /** Distancia visual del dedo (u,v) a un punto interno (x,y). */
+    private float visualDist(float u, float v, float x, float y) {
+        float[] p = BoardLayout.toVisual(x, y);
+        return dist(u, v, p[0], p[1]);
+    }
+
+    private boolean onDown(float x, float y, float u, float v) {
         dragMoved = false;
         snapshotPending = false;
         if (mode == MODE_MOVE) {
@@ -578,19 +622,20 @@ public class BoardView extends View {
             float best = 0.88f;
             dragKind = -1;
             for (int i = 0; i < state.icons.size(); i++) {
-                float d = dist(x, y, state.icons.get(i).x, state.icons.get(i).y);
+                float d = visualDist(u, v, state.icons.get(i).x, state.icons.get(i).y);
                 if (d < best) { best = d; dragKind = 2; dragIndex = i; }
             }
-            float db = dist(x, y, state.ball[0], state.ball[1]);
+            float db = visualDist(u, v, state.ball[0], state.ball[1]);
             if (db < best) { best = db; dragKind = 1; dragIndex = -1; }
             for (int i = 0; i < 12; i++) {
-                float d = dist(x, y, state.players[i][0], state.players[i][1]);
+                float d = visualDist(u, v, state.players[i][0], state.players[i][1]);
                 if (d < best) { best = d; dragKind = 0; dragIndex = i; }
             }
             if (dragKind >= 0) {
                 float[] pos = dragPos();
-                dragOffX = pos[0] - x;
-                dragOffY = pos[1] - y;
+                float[] posUv = BoardLayout.toVisual(pos[0], pos[1]);
+                dragOffU = posUv[0] - u;
+                dragOffV = posUv[1] - v;
                 dragStartX = pos[0];
                 dragStartY = pos[1];
                 pushUndo();
@@ -618,7 +663,7 @@ public class BoardView extends View {
             notifyChanged();
             return true;
         } else if (mode == MODE_ERASE) {
-            eraseAt(x, y);
+            eraseAt(u, v);
             return true;
         }
         return true;
@@ -644,18 +689,34 @@ public class BoardView extends View {
         }
     }
 
-    private boolean onMove(float x, float y) {
+    private boolean onMove(float x, float y, float u, float v) {
         if (mode == MODE_MOVE && dragKind >= 0) {
-            float nx = clamp(x + dragOffX, -0.3f, 21.4f);
-            float ny = clamp(y + dragOffY, -0.5f, 9.5f);
+            // Posición deseada: el dedo más el desfase visual inicial,
+            // convertida a interno (así la ficha sigue al dedo también
+            // al entrar/salir de la franja del banquillo).
+            float desiredU = u + dragOffU;
+            float desiredV = v + dragOffV;
+            float[] desired = BoardLayout.toInternal(desiredU, desiredV);
+            float nx = clamp(desired[0], -0.3f, 21.4f);
+            float ny = clamp(desired[1], -0.5f, 9.5f);
             if (dragKind == 0) {
                 // Sin invadir la mitad contraria; el banquillo sí vale
                 // para ambos equipos (ver PlayerBounds).
                 float[] prev = state.players[dragIndex];
-                float[] pos = PlayerBounds.clampDrag(dragIndex < 6, nx, ny,
-                        prev[0], prev[1]);
-                prev[0] = pos[0];
-                prev[1] = pos[1];
+                if (dragIndex < 6 && PlayerBounds.isBench(prev[0], prev[1])
+                        && nx > PlayerBounds.NET_X - IconPlacement.PLAYER_R
+                        && nx < PlayerBounds.BENCH_CENTER_MIN_X) {
+                    // Equipo de abajo saliendo del banquillo hacia la
+                    // mitad de arriba: espera en la entrada de la
+                    // franja a la altura del dedo, sin saltar de sitio.
+                    prev[0] = PlayerBounds.BENCH_CENTER_MIN_X;
+                    prev[1] = clamp(desiredV, 0f, 18f) / 2f;
+                } else {
+                    float[] pos = PlayerBounds.clampDrag(dragIndex < 6, nx, ny,
+                            prev[0], prev[1]);
+                    prev[0] = pos[0];
+                    prev[1] = pos[1];
+                }
             } else if (dragKind == 1) {
                 state.ball[0] = nx;
                 state.ball[1] = ny;
@@ -748,11 +809,11 @@ public class BoardView extends View {
         return true;
     }
 
-    private void eraseAt(float x, float y) {
+    private void eraseAt(float u, float v) {
         float best = 0.65f;
         int iconIdx = -1;
         for (int i = 0; i < state.icons.size(); i++) {
-            float d = dist(x, y, state.icons.get(i).x, state.icons.get(i).y);
+            float d = visualDist(u, v, state.icons.get(i).x, state.icons.get(i).y);
             if (d < best) { best = d; iconIdx = i; }
         }
         int drawIdx = -1;
@@ -760,7 +821,9 @@ public class BoardView extends View {
         for (int i = 0; i < state.drawings.size(); i++) {
             BoardState.Drawing d = state.drawings.get(i);
             for (int j = 1; j < d.pts.size(); j++) {
-                float dd = distToSegment(x, y, d.pts.get(j - 1), d.pts.get(j));
+                float[] a = BoardLayout.toVisual(d.pts.get(j - 1)[0], d.pts.get(j - 1)[1]);
+                float[] b = BoardLayout.toVisual(d.pts.get(j)[0], d.pts.get(j)[1]);
+                float dd = distToSegment(u, v, a, b);
                 if (dd < bestDraw) { bestDraw = dd; drawIdx = i; }
             }
         }

@@ -16,6 +16,7 @@ import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
+import android.widget.ScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -72,10 +73,14 @@ public class BoardActivity extends Activity {
             refreshUndoRedo();
         });
 
-        root.addView(toolbarRow1());
-        root.addView(toolbarRow2());
+        // Vertical (1.6): sin textos de título; el campo ocupa todo
+        // el alto sobrante y los menús/botones van abajo, en filas
+        // compactas alcanzables con el pulgar.
         root.addView(board, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        root.addView(toolbarRow1());
+        root.addView(toolbarRow2());
+        root.addView(toolbarRow3());
         setContentView(root);
         refreshModeButtons();
         refreshUndoRedo();
@@ -108,11 +113,15 @@ public class BoardActivity extends Activity {
         return sv;
     }
 
-    private HorizontalScrollView toolbarRow1() {
+    private LinearLayout toolbarRow1() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.HORIZONTAL);
+        outer.setGravity(Gravity.CENTER_VERTICAL);
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), 0);
+        row.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), 0, 0);
 
         String[] modes = {"✋ Mover", "➔ Flecha", "✎ Trazo", "🧽 Borrar"};
         int[] modeIds = {BoardView.MODE_MOVE, BoardView.MODE_ARROW,
@@ -125,22 +134,17 @@ public class BoardActivity extends Activity {
                 refreshModeButtons();
             });
             modeButtons.add(b);
-            row.addView(b, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44), 0, 2, this));
+            row.addView(b, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
         }
 
         row.addView(separator());
-        TextView label = new TextView(this);
-        label.setText("Iconos:");
-        label.setTextColor(Ui.muted(this));
-        label.setTextSize(13);
-        row.addView(label);
         for (int i = 0; i < ICON_NAMES.length; i++) {
             final int type = i;
             Button b = toolButton(BoardView.ICON_LETTERS[i] + " " + ICON_NAMES[i]);
             // Mismo pictograma que en la pizarra, junto a la etiqueta.
             b.setCompoundDrawablesWithIntrinsicBounds(
-                    BoardView.iconDrawable(i, Ui.dp(this, 26)), null, null, null);
-            b.setCompoundDrawablePadding(Ui.dp(this, 6));
+                    BoardView.iconDrawable(i, Ui.dp(this, 24)), null, null, null);
+            b.setCompoundDrawablePadding(Ui.dp(this, 5));
             b.setOnClickListener(v -> {
                 currentIcon = type;
                 board.setIconType(type);
@@ -150,16 +154,24 @@ public class BoardActivity extends Activity {
                         Toast.LENGTH_SHORT).show();
             });
             iconButtons.add(b);
-            row.addView(b, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44), 0, 2, this));
+            row.addView(b, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
         }
-        return scrollRow(row);
+        outer.addView(scrollRow(row), new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+
+        Button help = toolButton("?");
+        help.setTextSize(17);
+        help.setContentDescription("Ayuda");
+        help.setOnClickListener(v -> helpDialog());
+        outer.addView(help, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 42), 0, 2, this));
+        return outer;
     }
 
     private HorizontalScrollView toolbarRow2() {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), Ui.dp(this, 4));
+        row.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
 
         for (int i = 0; i < DRAW_COLORS.length; i++) {
             final int idx = i;
@@ -171,7 +183,7 @@ public class BoardActivity extends Activity {
                 refreshColorButtons();
             });
             colorButtons.add(b);
-            row.addView(b, Ui.lp(Ui.dp(this, 40), Ui.dp(this, 40), 0, 2, this));
+            row.addView(b, Ui.lp(Ui.dp(this, 38), Ui.dp(this, 38), 0, 2, this));
         }
         refreshColorButtons();
 
@@ -185,40 +197,120 @@ public class BoardActivity extends Activity {
                 refreshWidthButtons();
             });
             widthButtons.add(b);
-            row.addView(b, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44), 0, 2, this));
+            row.addView(b, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
         }
         refreshWidthButtons();
 
         row.addView(separator());
         undoBtn = toolButton("↩ Deshacer");
         undoBtn.setOnClickListener(v -> board.undo());
-        row.addView(undoBtn, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44), 0, 2, this));
+        row.addView(undoBtn, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
         redoBtn = toolButton("↪ Rehacer");
         redoBtn.setOnClickListener(v -> board.redo());
-        row.addView(redoBtn, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44), 0, 2, this));
+        row.addView(redoBtn, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
+
+        return scrollRow(row);
+    }
+
+    private HorizontalScrollView toolbarRow3() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), Ui.dp(this, 4));
 
         Button clear = toolButton("Limpiar dibujos");
         clear.setOnClickListener(v -> board.clearDrawings());
-        row.addView(clear, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44), 0, 2, this));
+        row.addView(clear, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
 
         Button reset = toolButton("Posiciones iniciales");
         reset.setOnClickListener(v -> board.resetPositions());
-        row.addView(reset, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44), 0, 2, this));
+        row.addView(reset, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
 
         row.addView(separator());
         Button save = toolButton("💾 Guardar jugada");
         save.setOnClickListener(v -> savePlayDialog());
-        row.addView(save, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44), 0, 2, this));
+        row.addView(save, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
 
         Button open = toolButton("📂 Jugadas");
         open.setOnClickListener(v -> openPlayDialog());
-        row.addView(open, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44), 0, 2, this));
+        row.addView(open, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
 
         Button export = toolButton("🖼 Exportar PNG");
         export.setOnClickListener(v -> exportDialog());
-        row.addView(export, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44), 0, 2, this));
+        row.addView(export, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
 
         return scrollRow(row);
+    }
+
+    // ---------- Ayuda ----------
+
+    private void helpDialog() {
+        String text =
+                "El campo va de abajo hacia arriba: un equipo en la mitad de abajo "
+                + "y el otro en la de arriba, con la red en el centro. La franja "
+                + "de la derecha es el banquillo. Los botones están abajo; si una "
+                + "fila no cabe, se desliza de lado.\n\n"
+                + "✋ MOVER\n"
+                + "Arrastra jugadores, el balón y los iconos ya colocados. Cada "
+                + "equipo se queda en su mitad: la ficha se pega a la red y "
+                + "desliza, sin invadir la mitad contraria. Para aparcar un "
+                + "jugador, arrástralo a la franja del banquillo de la derecha "
+                + "(vale para ambos equipos); para devolverlo, arrástralo de "
+                + "vuelta a su mitad. Si sueltas un jugador o el balón encima de "
+                + "un icono, el icono se aparta a un hueco libre o se elimina si "
+                + "no hay hueco.\n\n"
+                + "➔ FLECHA\n"
+                + "Toca donde empieza y arrastra hasta donde acaba: se dibuja una "
+                + "flecha recta, siempre por encima de jugadores e iconos.\n\n"
+                + "✎ TRAZO\n"
+                + "Dibuja a mano alzada arrastrando el dedo. También va siempre "
+                + "por encima de todo.\n\n"
+                + "COLOR Y GROSOR\n"
+                + "Los cuadrados de color y los botones Fino / Medio / Grueso "
+                + "eligen cómo salen las flechas y los trazos nuevos.\n\n"
+                + "ICONOS DE ACCIÓN\n"
+                + "Toca un icono y luego toca el campo para colocarlo: se pone "
+                + "junto al jugador cercano o en el hueco libre más próximo, sin "
+                + "superponerse a nadie.\n"
+                + "• S Saque: desde dónde y hacia dónde se saca.\n"
+                + "• R Recepción: quién recibe y dónde.\n"
+                + "• C Colocación: el toque del colocador.\n"
+                + "• G Golpeo: el remate o ataque.\n"
+                + "• B Bloqueo: manos de bloqueo en la red.\n"
+                + "Con ✋ Mover puedes arrastrarlos a otro sitio; si al soltarlo "
+                + "no hay hueco libre, vuelve a donde estaba.\n\n"
+                + "🧽 BORRAR\n"
+                + "Toca una flecha, un trazo o un icono para eliminarlo. Los "
+                + "jugadores no se borran: se aparcan en el banquillo.\n\n"
+                + "↩ DESHACER / ↪ REHACER\n"
+                + "Revierte o repite la última acción (mover, dibujar, colocar, "
+                + "borrar, limpiar, cargar una jugada…).\n\n"
+                + "LIMPIAR DIBUJOS\n"
+                + "Quita todas las flechas, trazos e iconos. Los jugadores y el "
+                + "balón se quedan donde están.\n\n"
+                + "POSICIONES INICIALES\n"
+                + "Devuelve los 12 jugadores y el balón a su sitio de partida.\n\n"
+                + "💾 GUARDAR JUGADA\n"
+                + "Guarda la pizarra tal cual con un nombre. Si repites un "
+                + "nombre, se sobrescribe.\n\n"
+                + "📂 JUGADAS\n"
+                + "Lista las jugadas guardadas para cargarlas o borrarlas.\n\n"
+                + "🖼 EXPORTAR PNG\n"
+                + "Guarda la jugada como imagen vertical en la galería "
+                + "(Pictures/VoleyPizarra) o compártela con otra app.";
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(15);
+        tv.setTextColor(Ui.fg(this));
+        int pad = Ui.dp(this, 20);
+        tv.setPadding(pad, Ui.dp(this, 12), pad, Ui.dp(this, 4));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(tv);
+        new AlertDialog.Builder(this)
+                .setTitle("Ayuda")
+                .setView(scroll)
+                .setPositiveButton("Cerrar", null)
+                .show();
     }
 
     private TextView separator() {

@@ -13,7 +13,9 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.ScrollView;
@@ -42,12 +44,13 @@ public class BoardActivity extends Activity {
     private static final String[] WIDTH_NAMES = {"Fino", "Medio", "Grueso"};
 
     private BoardView board;
+    private FrameLayout boardFrame;
+    private LinearLayout actionMenu;
+    private int menuPlayerIndex = -1;
     private final List<Button> modeButtons = new ArrayList<>();
-    private final List<Button> iconButtons = new ArrayList<>();
     private final List<Button> colorButtons = new ArrayList<>();
     private final List<Button> widthButtons = new ArrayList<>();
     private Button undoBtn, redoBtn;
-    private int currentIcon = 0;
     private int currentColor = 0;
     private int currentWidth = 1;
 
@@ -68,15 +71,36 @@ public class BoardActivity extends Activity {
         board.loadState(BoardState.fromJson(p.getString("current", null)), false);
         board.setDrawColor(DRAW_COLORS[currentColor]);
         board.setDrawWidth(WIDTHS[currentWidth]);
-        board.setListener(() -> {
-            saveCurrent();
-            refreshUndoRedo();
+        // La pulsación larga vibra según el ajuste del marcador.
+        board.setVibrationEnabled(matchPrefs.getBoolean("vibration", true));
+        board.setListener(new BoardView.Listener() {
+            @Override public void onStateChanged() {
+                saveCurrent();
+                refreshUndoRedo();
+            }
+
+            @Override public void onPlayerTap(int playerIndex, float anchorXPx,
+                                              float anchorYPx, float anchorRadiusPx) {
+                showActionMenu(playerIndex, anchorXPx, anchorYPx, anchorRadiusPx);
+            }
+
+            @Override public void onActionMenuDismissed() {
+                hideActionMenu();
+            }
         });
 
         // Vertical (1.6): sin textos de título; el campo ocupa todo
         // el alto sobrante y los menús/botones van abajo, en filas
-        // compactas alcanzables con el pulgar.
-        root.addView(board, new LinearLayout.LayoutParams(
+        // compactas alcanzables con el pulgar. El menú de acciones
+        // (1.7) flota sobre la pizarra, junto al jugador tocado.
+        boardFrame = new FrameLayout(this);
+        boardFrame.addView(board, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        actionMenu = buildActionMenu();
+        boardFrame.addView(actionMenu, new FrameLayout.LayoutParams(
+                Ui.dp(this, 184), FrameLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(boardFrame, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(toolbarRow1());
         root.addView(toolbarRow2());
@@ -137,25 +161,6 @@ public class BoardActivity extends Activity {
             row.addView(b, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
         }
 
-        row.addView(separator());
-        for (int i = 0; i < ICON_NAMES.length; i++) {
-            final int type = i;
-            Button b = toolButton(BoardView.ICON_LETTERS[i] + " " + ICON_NAMES[i]);
-            // Mismo pictograma que en la pizarra, junto a la etiqueta.
-            b.setCompoundDrawablesWithIntrinsicBounds(
-                    BoardView.iconDrawable(i, Ui.dp(this, 24)), null, null, null);
-            b.setCompoundDrawablePadding(Ui.dp(this, 5));
-            b.setOnClickListener(v -> {
-                currentIcon = type;
-                board.setIconType(type);
-                board.setMode(BoardView.MODE_ICON);
-                refreshModeButtons();
-                Toast.makeText(this, "Toca el campo para colocar: " + ICON_NAMES[type],
-                        Toast.LENGTH_SHORT).show();
-            });
-            iconButtons.add(b);
-            row.addView(b, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 42), 0, 2, this));
-        }
         outer.addView(scrollRow(row), new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1));
 
@@ -242,6 +247,80 @@ public class BoardActivity extends Activity {
         return scrollRow(row);
     }
 
+    // ---------- Menú de acciones junto a un jugador (1.7) ----------
+
+    private LinearLayout buildActionMenu() {
+        LinearLayout menu = new LinearLayout(this);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        menu.setBackground(Ui.roundedStroke(Ui.card(this), Ui.muted(this), 12, this));
+        menu.setElevation(Ui.dp(this, 6));
+        int pad = Ui.dp(this, 4);
+        menu.setPadding(pad, pad, pad, pad);
+        menu.setVisibility(View.GONE);
+        for (int i = 0; i < ICON_NAMES.length; i++) {
+            final int type = i;
+            Button b = new Button(this);
+            b.setText(ICON_NAMES[i]);
+            b.setAllCaps(false);
+            b.setTextSize(16);
+            b.setTextColor(Ui.fg(this));
+            b.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
+            b.setBackgroundColor(Color.TRANSPARENT);
+            b.setMinHeight(Ui.dp(this, 48));
+            b.setMinimumHeight(Ui.dp(this, 48));
+            b.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+            // Mismo pictograma que el icono que se coloca en la pizarra.
+            b.setCompoundDrawablesWithIntrinsicBounds(
+                    BoardView.iconDrawable(i, Ui.dp(this, 32)), null, null, null);
+            b.setCompoundDrawablePadding(Ui.dp(this, 10));
+            b.setOnClickListener(v -> {
+                int player = menuPlayerIndex;
+                board.dismissActionMenu(); // cierra el menú
+                if (player >= 0) board.placeActionForPlayer(type, player);
+            });
+            menu.addView(b, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 48)));
+        }
+        return menu;
+    }
+
+    private void showActionMenu(int playerIndex, float anchorXPx,
+                                float anchorYPx, float anchorRadiusPx) {
+        menuPlayerIndex = playerIndex;
+        int menuW = Ui.dp(this, 184);
+        actionMenu.measure(
+                View.MeasureSpec.makeMeasureSpec(menuW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int menuH = actionMenu.getMeasuredHeight();
+        // Encima del jugador si cabe, debajo si no, y siempre entero
+        // dentro de la pizarra (esquinas, fondo, red y banquillo).
+        float[] pos = BoardGesture.menuPosition(anchorXPx, anchorYPx, anchorRadiusPx,
+                menuW, menuH, boardFrame.getWidth(), boardFrame.getHeight(),
+                Ui.dp(this, 8), Ui.dp(this, 8));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                menuW, FrameLayout.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.TOP | Gravity.LEFT;
+        lp.leftMargin = Math.round(pos[0]);
+        lp.topMargin = Math.round(pos[1]);
+        actionMenu.setLayoutParams(lp);
+        actionMenu.setVisibility(View.VISIBLE);
+        actionMenu.bringToFront();
+    }
+
+    private void hideActionMenu() {
+        menuPlayerIndex = -1;
+        if (actionMenu != null) actionMenu.setVisibility(View.GONE);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (board != null && board.isActionMenuOpen()) {
+            board.dismissActionMenu();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
     // ---------- Ayuda ----------
 
     private void helpDialog() {
@@ -251,13 +330,17 @@ public class BoardActivity extends Activity {
                 + "de la derecha es el banquillo. Los botones están abajo; si una "
                 + "fila no cabe, se desliza de lado.\n\n"
                 + "✋ MOVER\n"
-                + "Arrastra jugadores, el balón y los iconos ya colocados. Cada "
-                + "equipo se queda en su mitad: la ficha se pega a la red y "
-                + "desliza, sin invadir la mitad contraria. Para aparcar un "
-                + "jugador, arrástralo a la franja del banquillo de la derecha "
-                + "(vale para ambos equipos); para devolverlo, arrástralo de "
-                + "vuelta a su mitad. Si sueltas un jugador o el balón encima de "
-                + "un icono, el icono se aparta a un hueco libre o se elimina si "
+                + "Toca un jugador para abrir su menú de acciones (ver ICONOS "
+                + "DE ACCIÓN). Para mover un jugador, déjalo pulsado un "
+                + "momento hasta que vibre y se resalte, y arrástralo sin "
+                + "soltar. El balón y los iconos ya colocados se arrastran "
+                + "directamente, sin pulsación larga. Cada equipo se queda en "
+                + "su mitad: la ficha se pega a la red y desliza, sin invadir "
+                + "la mitad contraria. Para aparcar un jugador, arrástralo a "
+                + "la franja del banquillo de la derecha (vale para ambos "
+                + "equipos); para devolverlo, arrástralo de vuelta a su "
+                + "mitad. Si sueltas un jugador o el balón encima de un "
+                + "icono, el icono se aparta a un hueco libre o se elimina si "
                 + "no hay hueco.\n\n"
                 + "➔ FLECHA\n"
                 + "Toca donde empieza y arrastra hasta donde acaba: se dibuja una "
@@ -269,9 +352,13 @@ public class BoardActivity extends Activity {
                 + "Los cuadrados de color y los botones Fino / Medio / Grueso "
                 + "eligen cómo salen las flechas y los trazos nuevos.\n\n"
                 + "ICONOS DE ACCIÓN\n"
-                + "Toca un icono y luego toca el campo para colocarlo: se pone "
-                + "junto al jugador cercano o en el hueco libre más próximo, sin "
-                + "superponerse a nadie.\n"
+                + "Ya no hay botones de acción abajo: en modo ✋ Mover, toca un "
+                + "jugador y elige la acción en el menú que aparece junto a "
+                + "él. El icono se coloca a su lado, en un hueco libre y sin "
+                + "superponerse a nadie; un jugador puede tener varias "
+                + "acciones. Tocar otro jugador mueve el menú a ese jugador; "
+                + "tocar fuera, tocar el mismo jugador o pulsar atrás lo "
+                + "cierra.\n"
                 + "• S Saque: desde dónde y hacia dónde se saca.\n"
                 + "• R Recepción: quién recibe y dónde.\n"
                 + "• C Colocación: el toque del colocador.\n"
@@ -326,9 +413,6 @@ public class BoardActivity extends Activity {
                 BoardView.MODE_FREE, BoardView.MODE_ERASE};
         for (int i = 0; i < modeButtons.size(); i++) {
             styleTool(modeButtons.get(i), mode == modeIds[i]);
-        }
-        for (int i = 0; i < iconButtons.size(); i++) {
-            styleTool(iconButtons.get(i), mode == BoardView.MODE_ICON && currentIcon == i);
         }
     }
 

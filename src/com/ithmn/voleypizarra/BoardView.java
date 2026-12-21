@@ -2,6 +2,11 @@ package com.ithmn.voleypizarra;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.DashPathEffect;
@@ -25,11 +30,19 @@ public class BoardView extends View {
     public static final int MODE_MOVE = 0;
     public static final int MODE_ARROW = 1;
     public static final int MODE_FREE = 2;
-    public static final int MODE_ICON = 3;
     public static final int MODE_ERASE = 4;
 
     public interface Listener {
         void onStateChanged();
+
+        /** Toque corto en un jugador (modo Mover): abrir/mover el
+         *  menú de acciones junto a él. Ancla en píxeles de la vista. */
+        void onPlayerTap(int playerIndex, float anchorXPx, float anchorYPx,
+                         float anchorRadiusPx);
+
+        /** El menú de acciones debe cerrarse (fuera, atrás, arrastre,
+         *  cambio de modo, deshacer…). */
+        void onActionMenuDismissed();
     }
 
     // Vista vertical (1.6): mundo visual de BoardLayout (u derecha,
@@ -40,9 +53,19 @@ public class BoardView extends View {
     private int mode = MODE_MOVE;
     private int drawColor = Color.parseColor("#212121");
     private float drawWidth = 0.09f;
-    private int iconType = 0;
     private int[] teamColors = {Color.parseColor("#1565C0"), Color.parseColor("#C62828")};
     private Listener listener;
+    private boolean vibrationEnabled = true;
+
+    // Menú de acciones (1.7): jugador junto al que está abierto, o -1.
+    private int menuPlayer = -1;
+    // Gesto sobre un jugador: toque = menú, pulsación larga = mover.
+    private final BoardGesture gesture;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable longPressRunnable = this::onLongPressTimer;
+    private float downPx, downPy;
+    private int highlightPlayer = -1; // arrastrando con pulsación larga
+    private boolean swallowGesture; // toque que solo cierra el menú
 
     private final Deque<String> undoStack = new ArrayDeque<>();
     private final Deque<String> redoStack = new ArrayDeque<>();
@@ -64,18 +87,60 @@ public class BoardView extends View {
     public BoardView(Context c) {
         super(c);
         setBackgroundColor(Color.parseColor("#1B5E20"));
+        // Tolerancia del dedo antes de cancelar el gesto: 12 dp.
+        gesture = new BoardGesture(12f * c.getResources().getDisplayMetrics().density);
     }
 
     public void setListener(Listener l) { listener = l; }
-    public void setMode(int m) { mode = m; }
+
+    public void setMode(int m) {
+        mode = m;
+        if (m != MODE_MOVE) dismissActionMenu();
+    }
+
     public int getMode() { return mode; }
     public void setDrawColor(int c) { drawColor = c; }
     public void setDrawWidth(float w) { drawWidth = w; }
-    public void setIconType(int t) { iconType = t; }
     public void setTeamColors(int a, int b) { teamColors[0] = a; teamColors[1] = b; invalidate(); }
+    public void setVibrationEnabled(boolean enabled) { vibrationEnabled = enabled; }
     public BoardState getState() { return state; }
 
+    // ---------- Menú de acciones junto a un jugador (1.7) ----------
+
+    public boolean isActionMenuOpen() { return menuPlayer >= 0; }
+    public int getMenuPlayer() { return menuPlayer; }
+
+    /** Cierra el menú si estaba abierto y avisa a la actividad. */
+    public void dismissActionMenu() {
+        if (menuPlayer < 0) return;
+        menuPlayer = -1;
+        invalidate();
+        if (listener != null) listener.onActionMenuDismissed();
+    }
+
+    /**
+     * Coloca el icono de una acción junto a un jugador, en hueco
+     * libre con las reglas de siempre (sin superponerse; el icono
+     * queda suelto, no sigue al jugador). Deshacible. Devuelve
+     * false, con aviso, si no hay hueco razonable.
+     */
+    public boolean placeActionForPlayer(int type, int playerIndex) {
+        float[] p = state.players[playerIndex];
+        float[] spot = placementFor(p[0], p[1], -1);
+        if (spot == null) {
+            Toast.makeText(getContext(), "No hay hueco libre para el icono",
+                    Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        pushUndo();
+        state.icons.add(new BoardState.Icon(type, spot[0], spot[1]));
+        invalidate();
+        notifyChanged();
+        return true;
+    }
+
     public void loadState(BoardState s, boolean undoable) {
+        dismissActionMenu();
         if (undoable) pushUndo();
         state = s;
         // Jugadas de versiones anteriores pueden traer jugadores en la
@@ -183,6 +248,7 @@ public class BoardView extends View {
     public boolean canRedo() { return !redoStack.isEmpty(); }
 
     public void undo() {
+        dismissActionMenu();
         if (undoStack.isEmpty()) return;
         redoStack.push(state.toJson());
         state = BoardState.fromJson(undoStack.pop());
@@ -191,6 +257,7 @@ public class BoardView extends View {
     }
 
     public void redo() {
+        dismissActionMenu();
         if (redoStack.isEmpty()) return;
         undoStack.push(state.toJson());
         state = BoardState.fromJson(redoStack.pop());
@@ -199,6 +266,7 @@ public class BoardView extends View {
     }
 
     public void clearDrawings() {
+        dismissActionMenu();
         if (state.drawings.isEmpty() && state.icons.isEmpty()) return;
         pushUndo();
         state.drawings.clear();
@@ -208,6 +276,7 @@ public class BoardView extends View {
     }
 
     public void resetPositions() {
+        dismissActionMenu();
         pushUndo();
         state.resetPositions();
         sanitizeIcons(); // que ningún icono quede bajo un jugador o el balón
@@ -269,7 +338,7 @@ public class BoardView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        drawScene(canvas, getWidth(), getHeight());
+        drawScene(canvas, getWidth(), getHeight(), false);
     }
 
     /** PNG vertical, con la misma orientación que la pantalla. */
@@ -278,11 +347,11 @@ public class BoardView extends View {
                 * (BoardLayout.WORLD_U1 - BoardLayout.WORLD_U0)
                 / (BoardLayout.WORLD_V1 - BoardLayout.WORLD_V0));
         Bitmap bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888);
-        drawScene(new Canvas(bmp), widthPx, heightPx);
+        drawScene(new Canvas(bmp), widthPx, heightPx, true);
         return bmp;
     }
 
-    private void drawScene(Canvas canvas, int w, int h) {
+    private void drawScene(Canvas canvas, int w, int h, boolean export) {
         float s = scaleFor(w, h);
         // Fondo (zona libre)
         paint.setStyle(Paint.Style.FILL);
@@ -377,6 +446,16 @@ public class BoardView extends View {
             paint.setFakeBoldText(true);
             canvas.drawText(String.valueOf(i % 6 + 1), cx, cy + s * 0.21f, paint);
             paint.setFakeBoldText(false);
+            if (!export && (i == highlightPlayer || i == menuPlayer)) {
+                // Anillo de resaltado: arrastrando con pulsación larga
+                // (grueso) o con el menú de acciones abierto (fino).
+                // No sale en la exportación PNG.
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setColor(Color.parseColor("#FFD54F"));
+                paint.setStrokeWidth(s * (i == highlightPlayer ? 0.11f : 0.07f));
+                canvas.drawCircle(cx, cy, r + s * 0.09f, paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
         }
 
         // Balón
@@ -597,12 +676,14 @@ public class BoardView extends View {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 getParent().requestDisallowInterceptTouchEvent(true);
-                return onDown(xy[0], xy[1], uv[0], uv[1]);
+                return onDown(xy[0], xy[1], uv[0], uv[1], e.getX(), e.getY(),
+                        e.getEventTime());
             case MotionEvent.ACTION_MOVE:
-                return onMove(xy[0], xy[1], uv[0], uv[1]);
+                return onMove(xy[0], xy[1], uv[0], uv[1], e.getX(), e.getY());
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                return onUp(xy[0], xy[1], e.getActionMasked() == MotionEvent.ACTION_CANCEL);
+                return onUp(e.getActionMasked() == MotionEvent.ACTION_CANCEL,
+                        e.getEventTime());
             default:
                 return super.onTouchEvent(e);
         }
@@ -614,9 +695,11 @@ public class BoardView extends View {
         return dist(u, v, p[0], p[1]);
     }
 
-    private boolean onDown(float x, float y, float u, float v) {
+    private boolean onDown(float x, float y, float u, float v,
+                           float px, float py, long eventTime) {
         dragMoved = false;
         snapshotPending = false;
+        swallowGesture = false;
         if (mode == MODE_MOVE) {
             // Elemento más cercano: icono, balón o jugador
             float best = 0.88f;
@@ -631,7 +714,33 @@ public class BoardView extends View {
                 float d = visualDist(u, v, state.players[i][0], state.players[i][1]);
                 if (d < best) { best = d; dragKind = 0; dragIndex = i; }
             }
+            if (dragKind == 0) {
+                // Jugador: toque corto = menú de acciones, pulsación
+                // larga corta = moverlo (también en el banquillo).
+                // Aún no se toca el deshacer: solo si entra en arrastre.
+                float[] pos = dragPos();
+                float[] posUv = BoardLayout.toVisual(pos[0], pos[1]);
+                dragOffU = posUv[0] - u;
+                dragOffV = posUv[1] - v;
+                dragStartX = pos[0];
+                dragStartY = pos[1];
+                downPx = px;
+                downPy = py;
+                gesture.down(eventTime);
+                handler.removeCallbacks(longPressRunnable);
+                handler.postDelayed(longPressRunnable, BoardGesture.LONG_PRESS_MS);
+                return true;
+            }
+            if (menuPlayer >= 0) {
+                // Con el menú abierto, tocar fuera (campo, balón o un
+                // icono) lo cierra y ese toque no hace nada más.
+                dismissActionMenu();
+                swallowGesture = true;
+                dragKind = -1;
+                return true;
+            }
             if (dragKind >= 0) {
+                // Balón e iconos: arrastre directo, sin pulsación larga.
                 float[] pos = dragPos();
                 float[] posUv = BoardLayout.toVisual(pos[0], pos[1]);
                 dragOffU = posUv[0] - u;
@@ -650,23 +759,38 @@ public class BoardView extends View {
             tempDrawing.pts.add(new float[]{x, y});
             if (mode == MODE_ARROW) tempDrawing.pts.add(new float[]{x, y});
             return true;
-        } else if (mode == MODE_ICON) {
-            float[] spot = placementFor(x, y, -1);
-            if (spot == null) {
-                Toast.makeText(getContext(), "No hay hueco libre para el icono",
-                        Toast.LENGTH_SHORT).show();
-                return true;
-            }
-            pushUndo();
-            state.icons.add(new BoardState.Icon(iconType, spot[0], spot[1]));
-            invalidate();
-            notifyChanged();
-            return true;
         } else if (mode == MODE_ERASE) {
             eraseAt(u, v);
             return true;
         }
         return true;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        handler.removeCallbacks(longPressRunnable);
+        super.onDetachedFromWindow();
+    }
+
+    /** Vence la pulsación larga: el jugador entra en arrastre. */
+    private void onLongPressTimer() {
+        if (mode != MODE_MOVE || dragKind != 0) return;
+        if (!gesture.timer(SystemClock.uptimeMillis())) return;
+        dismissActionMenu();
+        pushUndo();
+        snapshotPending = true;
+        highlightPlayer = dragIndex;
+        vibrateShort();
+        invalidate();
+    }
+
+    private void vibrateShort() {
+        if (!vibrationEnabled) return;
+        Vibrator vib = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+        if (vib != null && vib.hasVibrator()) {
+            vib.vibrate(VibrationEffect.createOneShot(30,
+                    VibrationEffect.DEFAULT_AMPLITUDE));
+        }
     }
 
     private float[] dragPos() {
@@ -689,8 +813,18 @@ public class BoardView extends View {
         }
     }
 
-    private boolean onMove(float x, float y, float u, float v) {
-        if (mode == MODE_MOVE && dragKind >= 0) {
+    private boolean onMove(float x, float y, float u, float v, float px, float py) {
+        if (swallowGesture) return true;
+        if (mode == MODE_MOVE && dragKind == 0 && gesture.isPending()) {
+            // Aún esperando: si el dedo se mueve más que la
+            // tolerancia, el gesto se cancela (ni menú ni arrastre).
+            if (gesture.move(dist(px, py, downPx, downPy))) {
+                handler.removeCallbacks(longPressRunnable);
+            }
+            return true;
+        }
+        if (mode == MODE_MOVE && dragKind >= 0
+                && (dragKind != 0 || gesture.isDragging())) {
             // Posición deseada: el dedo más el desfase visual inicial,
             // convertida a interno (así la ficha sigue al dedo también
             // al entrar/salir de la franja del banquillo).
@@ -724,7 +858,10 @@ public class BoardView extends View {
                 state.icons.get(dragIndex).x = nx;
                 state.icons.get(dragIndex).y = ny;
             }
-            dragMoved = true;
+            float[] pos = dragPos();
+            if (dist(pos[0], pos[1], dragStartX, dragStartY) > 0.02f) {
+                dragMoved = true;
+            }
             invalidate();
             return true;
         }
@@ -743,55 +880,55 @@ public class BoardView extends View {
         return true;
     }
 
-    private boolean onUp(float x, float y, boolean cancelled) {
-        if (mode == MODE_MOVE && dragKind >= 0) {
-            if (cancelled) {
-                // Arrastre cancelado: vuelve a su sitio y no cuenta como acción.
-                setDragPos(dragStartX, dragStartY);
-                if (snapshotPending && !undoStack.isEmpty()) undoStack.pop();
-                invalidate();
-            } else if (!dragMoved && snapshotPending && !undoStack.isEmpty()) {
-                undoStack.pop(); // toque sin arrastre: no ensuciar el deshacer
-            } else if (dragMoved) {
-                if (dragKind == 2) {
-                    // Icono soltado: se recoloca en un hueco libre (pegado
-                    // al jugador cercano si lo hay); sin hueco, vuelve a
-                    // donde estaba en vez de quedarse superpuesto.
-                    BoardState.Icon ic = state.icons.get(dragIndex);
-                    float[] spot = placementFor(ic.x, ic.y, dragIndex);
-                    if (spot != null) {
-                        ic.x = spot[0];
-                        ic.y = spot[1];
-                    } else {
-                        ic.x = dragStartX;
-                        ic.y = dragStartY;
-                        Toast.makeText(getContext(),
-                                "No hay hueco libre: el icono vuelve a su sitio",
-                                Toast.LENGTH_SHORT).show();
-                    }
+    private boolean onUp(boolean cancelled, long eventTime) {
+        handler.removeCallbacks(longPressRunnable);
+        if (swallowGesture) {
+            swallowGesture = false;
+            dragKind = -1;
+            return true;
+        }
+        if (mode == MODE_MOVE && dragKind == 0) {
+            // Gesto sobre un jugador (toque, pulsación larga o cancelado).
+            boolean wasDragging = gesture.isDragging();
+            BoardGesture.UpResult result = cancelled
+                    ? BoardGesture.UpResult.NONE : gesture.up(eventTime);
+            if (cancelled) gesture.cancel();
+            highlightPlayer = -1;
+            if (result == BoardGesture.UpResult.TAP) {
+                int index = dragIndex;
+                dragKind = -1;
+                if (menuPlayer == index) {
+                    dismissActionMenu(); // tocar el mismo jugador lo cierra
                 } else {
-                    // Jugador o balón soltado encima de iconos: se mueven
-                    // al lado o se eliminan si no hay hueco. Todo dentro
-                    // del mismo paso de deshacer que el arrastre.
-                    float[] pos = dragPos();
-                    int removed = resolveIconsUnder(pos[0], pos[1],
-                            dragKind == 0 ? IconPlacement.PLAYER_R : IconPlacement.BALL_R);
-                    if (removed > 0) {
-                        Toast.makeText(getContext(), removed == 1
-                                        ? "Icono eliminado: no había hueco libre"
-                                        : removed + " iconos eliminados: no había hueco libre",
-                                Toast.LENGTH_SHORT).show();
+                    // Abrir junto a él; si estaba en otro, se mueve.
+                    menuPlayer = index;
+                    float[] p = state.players[index];
+                    int w = getWidth(), h = getHeight();
+                    if (listener != null) {
+                        listener.onPlayerTap(index, sx(p[0], p[1], w, h),
+                                sy(p[0], p[1], w, h),
+                                scaleFor(w, h) * IconPlacement.PLAYER_R);
                     }
+                    invalidate();
                 }
-                invalidate();
-                notifyChanged();
+                return true;
             }
+            if (wasDragging) {
+                finishDrag(cancelled);
+            }
+            // Gesto cancelado por moverse: ni menú ni movimiento.
+            dragKind = -1;
+            snapshotPending = false;
+            invalidate();
+            return true;
+        }
+        if (mode == MODE_MOVE && dragKind >= 0) {
+            finishDrag(cancelled);
             dragKind = -1;
             snapshotPending = false;
             return true;
         }
         if (tempDrawing != null) {
-            float[] first = tempDrawing.pts.get(0);
             float len = 0;
             for (int i = 1; i < tempDrawing.pts.size(); i++) {
                 float[] a = tempDrawing.pts.get(i - 1), b = tempDrawing.pts.get(i);
@@ -807,6 +944,51 @@ public class BoardView extends View {
             return true;
         }
         return true;
+    }
+
+    /** Fin de un arrastre (jugador tras pulsación larga, balón o icono). */
+    private void finishDrag(boolean cancelled) {
+        if (cancelled) {
+            // Arrastre cancelado: vuelve a su sitio y no cuenta como acción.
+            setDragPos(dragStartX, dragStartY);
+            if (snapshotPending && !undoStack.isEmpty()) undoStack.pop();
+            invalidate();
+        } else if (!dragMoved && snapshotPending && !undoStack.isEmpty()) {
+            undoStack.pop(); // sin desplazamiento: no ensuciar el deshacer
+        } else if (dragMoved) {
+            if (dragKind == 2) {
+                // Icono soltado: se recoloca en un hueco libre (pegado
+                // al jugador cercano si lo hay); sin hueco, vuelve a
+                // donde estaba en vez de quedarse superpuesto.
+                BoardState.Icon ic = state.icons.get(dragIndex);
+                float[] spot = placementFor(ic.x, ic.y, dragIndex);
+                if (spot != null) {
+                    ic.x = spot[0];
+                    ic.y = spot[1];
+                } else {
+                    ic.x = dragStartX;
+                    ic.y = dragStartY;
+                    Toast.makeText(getContext(),
+                            "No hay hueco libre: el icono vuelve a su sitio",
+                            Toast.LENGTH_SHORT).show();
+                }
+            } else {
+                // Jugador o balón soltado encima de iconos: se mueven
+                // al lado o se eliminan si no hay hueco. Todo dentro
+                // del mismo paso de deshacer que el arrastre.
+                float[] pos = dragPos();
+                int removed = resolveIconsUnder(pos[0], pos[1],
+                        dragKind == 0 ? IconPlacement.PLAYER_R : IconPlacement.BALL_R);
+                if (removed > 0) {
+                    Toast.makeText(getContext(), removed == 1
+                                    ? "Icono eliminado: no había hueco libre"
+                                    : removed + " iconos eliminados: no había hueco libre",
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
+            invalidate();
+            notifyChanged();
+        }
     }
 
     private void eraseAt(float u, float v) {

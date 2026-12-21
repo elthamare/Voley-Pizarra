@@ -7,13 +7,51 @@ App Android sencilla (Java puro, sin dependencias) con tres herramientas:
   vibración opcional y persistencia del partido en curso.
 - **Pizarra de jugadas** (vertical): campo completo 18×9 m de abajo
   hacia arriba, con red horizontal en el centro y líneas de 3 m,
-  6 contra 6 jugadores arrastrables con banquillo en franja lateral,
+  6 contra 6 jugadores con banquillo en franja lateral,
   botones abajo y ayuda «?» con cómo usar cada función,
   balón, flechas rectas y trazo libre (color y grosor), iconos de saque,
-  recepción, colocación, golpeo y bloqueo, deshacer/rehacer, jugadas
+  recepción, colocación, golpeo y bloqueo desde el menú que se abre al
+  tocar un jugador, deshacer/rehacer, jugadas
   guardadas con nombre y exportación a PNG (galería o compartir).
 - **Técnica**: fichas de las acciones del voley paso a paso, cada paso con
   su ilustración anime original (en `res/drawable-nodpi/`, sin conexión).
+
+## Novedades de la 1.7
+
+Nuevo gesto de acciones en la pizarra:
+
+- Desaparecen los botones de acción (saque, recepción, colocación,
+  golpeo, bloqueo) de la barra inferior. En modo Mover, un toque
+  corto en un jugador abre un menú flotante sobre él con las cinco
+  acciones (pictograma y nombre); al elegir una, el menú se cierra
+  y el icono aparece a su lado, en hueco libre con las reglas de
+  siempre. Cada jugador puede tener varias acciones: los iconos
+  quedan sueltos y no siguen al jugador. El menú se voltea y se
+  desplaza para quedar siempre entero dentro de la pantalla,
+  también con jugadores en esquinas, junto a la red, en la línea
+  de fondo o en el banquillo. Tocar otro jugador mueve el menú a
+  ese jugador; tocar fuera, tocar el mismo jugador o pulsar atrás
+  lo cierra. Solo en modo Mover: con Flecha, Trazo o Borrar, tocar
+  un jugador hace lo de esa herramienta.
+- Mover un jugador pasa a ser con pulsación larga corta (280 ms,
+  solo para jugadores): al cumplirse vibra un instante (según el
+  ajuste de vibración del marcador) y el jugador se resalta, y a
+  partir de ahí se arrastra como hasta ahora (mitad propia,
+  banquillo, iconos apartados al soltar, deshacer). Si el dedo se
+  mueve antes de cumplirse, el gesto se cancela: ni menú ni
+  movimiento. El balón y los iconos ya colocados se siguen
+  moviendo con arrastre directo. En el banquillo, mismo gesto:
+  toque para el menú y pulsación larga para sacarlos.
+- La barra inferior queda en tres filas más holgadas (modos y «?»
+  fijo; color, grosor y deshacer/rehacer; limpiar, posiciones
+  iniciales, guardar, jugadas y exportar), todo abajo y sin
+  títulos. La ayuda «?» se actualiza con el gesto nuevo.
+- La lógica pura del gesto y de la posición del menú está en
+  `BoardGesture`, con tests en `test/BoardGestureTest.java`.
+  Previsualización con el menú abierto (también en la esquina del
+  banquillo) en `pizarra-menu-preview.png`
+  (`test/MenuPreview.java`). Jugadas guardadas y estado de la 1.6
+  compatibles sin migración; marcador y Técnica intactos.
 
 ## Novedades de la 1.6
 
@@ -171,6 +209,10 @@ javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconPlacement.j
 java -cp /tmp/vp-test BoardLayoutTest
 javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconPlacement.java src/com/ithmn/voleypizarra/PlayerBounds.java src/com/ithmn/voleypizarra/BoardLayout.java src/com/ithmn/voleypizarra/IconArt.java test/IconPreview.java test/BoardPreview.java
 java -Djava.awt.headless=true -cp /tmp/vp-test BoardPreview pizarra-vertical-preview.png
+javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/BoardGesture.java test/BoardGestureTest.java
+java -cp /tmp/vp-test BoardGestureTest
+javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/IconPlacement.java src/com/ithmn/voleypizarra/PlayerBounds.java src/com/ithmn/voleypizarra/BoardLayout.java src/com/ithmn/voleypizarra/BoardGesture.java src/com/ithmn/voleypizarra/IconArt.java test/IconPreview.java test/MenuPreview.java
+java -Djava.awt.headless=true -cp /tmp/vp-test MenuPreview pizarra-menu-preview.png
 javac -encoding UTF-8 -d /tmp/vp-test src/com/ithmn/voleypizarra/TechniqueData.java test/TechniqueDataTest.java
 java -cp /tmp/vp-test TechniqueDataTest
 ```

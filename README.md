@@ -16,6 +16,37 @@ App Android sencilla (Java puro, sin dependencias) con tres herramientas:
 - **Técnica**: fichas de las acciones del voley paso a paso, cada paso con
   su ilustración anime original (en `res/drawable-nodpi/`, sin conexión).
 
+## Versión web
+
+La misma app en el navegador, sin instalar el APK, en
+<https://elthamare.github.io/Voley-Pizarra/web/> (GitHub Pages desde la
+raíz de la rama `main`). HTML/CSS/JS sin dependencias en `web/`
+(`index.html`, `styles.css`, `app.js`, `logic.js`, `icons.js`,
+`technique-data.js`), con manifest y service worker para instalarla
+como PWA y usarla sin conexión. Las ilustraciones de Técnica se
+referencian desde `../res/drawable-nodpi/`, sin duplicarlas.
+
+Equivale a la 1.7: marcador (con botón «−», vibración y pantalla
+encendida donde el navegador lo permite), pizarra vertical con menú de
+acciones al tocar un jugador y pulsación larga para moverlo, y las diez
+fichas de Técnica. Los datos (partido en curso y jugadas guardadas) se
+guardan en el `localStorage` de cada navegador, independientes de los
+del APK.
+
+Para probarla en local hay que servir la raíz del proyecto (para que
+`../res/...` resuelva), por ejemplo:
+
+```bash
+python3 -m http.server 8000
+# abrir http://localhost:8000/web/
+```
+
+Tests de la lógica web (Node, sin dependencias):
+
+```bash
+node web/test/logic.test.js
+```
+
 ## Novedades de la 1.7
 
 Nuevo gesto de acciones en la pizarra:
